@@ -3,15 +3,22 @@ import 'package:flutter/widgets.dart';
 import '../appearance/overlay.dart';
 import '../presentation/context.dart';
 import '../presentation/contracts.dart';
+import '../presentation/sizing.dart';
+import 'surrounding_layout.dart';
 
 /// Places presentation-aware content in directional slots around the treemap.
 ///
 /// Top and bottom rows use three equal-width logical cells and take their
-/// natural content height. The middle row receives the remaining height; its
-/// treemap expands into the width not occupied by the optional side cells.
+/// natural content height. Allocated sizing gives tiles the remaining space;
+/// viewport sizing adds content around the requested tile dimensions. Full-width
+/// top/bottom slots are alternatives to the directional cells.
 /// Callers own the sizing and overflow behavior of the supplied content.
 final class TreemapSurroundingGrid<K> implements TreemapSurroundingLayer<K> {
   const TreemapSurroundingGrid({
+    this.top,
+    this.bottom,
+    this.middleStartExtent,
+    this.middleEndExtent,
     this.topStart,
     this.topCenter,
     this.topEnd,
@@ -24,7 +31,15 @@ final class TreemapSurroundingGrid<K> implements TreemapSurroundingLayer<K> {
     this.rowGap = 0,
     this.columnGap = 0,
     this.clipBehavior = Clip.none,
-  }) : assert(rowGap >= 0 && rowGap < double.infinity),
+  }) : assert(
+         top == null ||
+             (topStart == null && topCenter == null && topEnd == null),
+       ),
+       assert(
+         bottom == null ||
+             (bottomStart == null && bottomCenter == null && bottomEnd == null),
+       ),
+       assert(rowGap >= 0 && rowGap < double.infinity),
        assert(columnGap >= 0 && columnGap < double.infinity);
 
   /// Creates a grid from dynamically selected directional cells.
@@ -32,11 +47,19 @@ final class TreemapSurroundingGrid<K> implements TreemapSurroundingLayer<K> {
   /// The supplied map is read immediately and is not retained.
   factory TreemapSurroundingGrid.fromMap(
     Map<TreemapOverlayPosition, TreemapSurroundingContent<K>> content, {
+    TreemapSurroundingContent<K>? top,
+    TreemapSurroundingContent<K>? bottom,
+    double? middleStartExtent,
+    double? middleEndExtent,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
     double rowGap = 0,
     double columnGap = 0,
     Clip clipBehavior = Clip.none,
   }) => TreemapSurroundingGrid<K>(
+    top: top,
+    bottom: bottom,
+    middleStartExtent: middleStartExtent,
+    middleEndExtent: middleEndExtent,
     topStart: content[TreemapOverlayPosition.topStart],
     topCenter: content[TreemapOverlayPosition.topCenter],
     topEnd: content[TreemapOverlayPosition.topEnd],
@@ -51,6 +74,10 @@ final class TreemapSurroundingGrid<K> implements TreemapSurroundingLayer<K> {
     clipBehavior: clipBehavior,
   );
 
+  final TreemapSurroundingContent<K>? top;
+  final TreemapSurroundingContent<K>? bottom;
+  final double? middleStartExtent;
+  final double? middleEndExtent;
   final TreemapSurroundingContent<K>? topStart;
   final TreemapSurroundingContent<K>? topCenter;
   final TreemapSurroundingContent<K>? topEnd;
@@ -69,117 +96,40 @@ final class TreemapSurroundingGrid<K> implements TreemapSurroundingLayer<K> {
   Widget wrap(
     BuildContext context,
     Widget treemap,
-    TreemapVisualContext<K> visual,
-  ) {
-    Widget? build(TreemapSurroundingContent<K>? content) =>
-        content?.build(context, visual);
-
-    final top = _SurroundingOuterRow(
-      start: build(topStart),
-      center: build(topCenter),
-      end: build(topEnd),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      columnGap: columnGap,
+    TreemapVisualContext<K> visual, {
+    required TreemapSizing sizing,
+  }) {
+    Widget? build(
+      TreemapSurroundingContent<K>? content, {
+      bool side = false,
+      double? extent,
+    }) => resolveSurroundingContent(
+      content,
+      context,
+      visual,
+      sizing,
+      side: side,
+      sideExtent: extent,
     );
-    final bottom = _SurroundingOuterRow(
-      start: build(bottomStart),
-      center: build(bottomCenter),
-      end: build(bottomEnd),
-      crossAxisAlignment: CrossAxisAlignment.end,
-      columnGap: columnGap,
-    );
-    final middleStartWidget = build(middleStart);
-    final middleEndWidget = build(middleEnd);
-
-    Widget result = Padding(
+    return TreemapSurroundingLayout(
+      treemap: treemap,
+      sizing: sizing,
+      top: build(top),
+      bottom: build(bottom),
+      topStart: build(topStart),
+      topCenter: build(topCenter),
+      topEnd: build(topEnd),
+      bottomStart: build(bottomStart),
+      bottomCenter: build(bottomCenter),
+      bottomEnd: build(bottomEnd),
+      middleStart: build(middleStart, side: true, extent: middleStartExtent),
+      middleEnd: build(middleEnd, side: true, extent: middleEndExtent),
+      middleStartExtent: middleStartExtent,
+      middleEndExtent: middleEndExtent,
       padding: padding,
-      child: Column(
-        spacing: rowGap,
-        children: [
-          if (top.hasContent) top,
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: columnGap,
-              children: [
-                if (middleStartWidget != null)
-                  _SurroundingMiddleCell(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: middleStartWidget,
-                  ),
-                Expanded(child: treemap),
-                if (middleEndWidget != null)
-                  _SurroundingMiddleCell(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: middleEndWidget,
-                  ),
-              ],
-            ),
-          ),
-          if (bottom.hasContent) bottom,
-        ],
-      ),
-    );
-    if (clipBehavior != Clip.none) {
-      result = ClipRect(clipBehavior: clipBehavior, child: result);
-    }
-    return result;
-  }
-}
-
-final class _SurroundingOuterRow extends StatelessWidget {
-  const _SurroundingOuterRow({
-    required this.start,
-    required this.center,
-    required this.end,
-    required this.crossAxisAlignment,
-    required this.columnGap,
-  });
-
-  final Widget? start;
-  final Widget? center;
-  final Widget? end;
-  final CrossAxisAlignment crossAxisAlignment;
-  final double columnGap;
-
-  bool get hasContent => start != null || center != null || end != null;
-
-  @override
-  Widget build(BuildContext context) {
-    if (start == null && end == null) {
-      return SizedBox(
-        width: double.infinity,
-        child: Align(alignment: Alignment.center, child: center),
-      );
-    }
-    return Row(
-      crossAxisAlignment: crossAxisAlignment,
-      spacing: columnGap,
-      children: [
-        Expanded(
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: start,
-          ),
-        ),
-        Expanded(
-          child: Align(alignment: Alignment.center, child: center),
-        ),
-        Expanded(
-          child: Align(alignment: AlignmentDirectional.centerEnd, child: end),
-        ),
-      ],
+      rowGap: rowGap,
+      columnGap: columnGap,
+      clipBehavior: clipBehavior,
     );
   }
-}
-
-final class _SurroundingMiddleCell extends StatelessWidget {
-  const _SurroundingMiddleCell({required this.alignment, required this.child});
-
-  final AlignmentGeometry alignment;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) =>
-      Align(widthFactor: 1, alignment: alignment, child: child);
 }

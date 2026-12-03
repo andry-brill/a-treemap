@@ -1,8 +1,6 @@
 import 'dart:ui' show Tristate;
 
 import 'package:any_treemap/any_treemap.dart';
-import 'package:any_treemap_example/playground/presets.dart';
-import 'package:any_treemap_example/playground/preview.dart';
 import 'package:any_treemap_example/recipes/cupertino.dart';
 import 'package:any_treemap_example/recipes/custom.dart';
 import 'package:any_treemap_example/recipes/material.dart';
@@ -125,14 +123,18 @@ void main() {
         expect(
           tester
               .getSemantics(find.text('Current'))
-              .getSemanticsData().flagsCollection.isSelected,
+              .getSemanticsData()
+              .flagsCollection
+              .isSelected,
           Tristate.isTrue,
         );
         for (final label in ['Current', 'Disabled']) {
           expect(
             tester
                 .getSemantics(find.text(label))
-                .getSemanticsData().flagsCollection.isEnabled,
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
             Tristate.isFalse,
           );
         }
@@ -215,45 +217,6 @@ void main() {
         final details = tester.element(find.text('Details'));
         expect(DefaultTextStyle.of(details).style.color, isNotNull);
         expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets(
-      '${design.name} catalog recipe navigates and switches legend kinds',
-      (tester) async {
-        final preset = presetsByKey['appearance-${design.name}-recipe']!;
-        for (final kind in ['bar', 'discrete']) {
-          await tester.pumpWidget(
-            material.MaterialApp(
-              home: material.Material(
-                child: PlaygroundPreview(
-                  key: ValueKey(kind),
-                  config: preset.config.withValues({'legend.kind': kind}),
-                  showToolbar: false,
-                ),
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-          final chart = tester.widget<TreemapChart<String>>(
-            find.byType(TreemapChart<String>),
-          );
-          final branch = chart.tree.root.children.firstWhere(
-            (node) => node.children.isNotEmpty,
-          );
-          chart.controller!.zoomTo(branch.key);
-          await tester.pumpAndSettle();
-          expect(chart.controller!.focusKey, TreemapKey.source(branch.key));
-          await tester.tap(
-            find.text(chart.tree.root.label ?? chart.tree.root.key),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            chart.controller!.focusKey,
-            TreemapKey.source(chart.tree.root.key),
-          );
-          expect(tester.takeException(), isNull);
-        }
       },
     );
 

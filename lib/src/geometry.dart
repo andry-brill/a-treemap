@@ -212,6 +212,20 @@ final class TreemapPathEntry<K> {
   final int depth;
 }
 
+/// A source item explicitly omitted from the plot by a node strategy.
+/// A hidden branch represents its descendants once; weights are source totals.
+final class TreemapHiddenItem<K> {
+  TreemapHiddenItem({
+    required this.node,
+    required this.weight,
+    required Iterable<TreemapPathEntry<K>> path,
+  }) : path = List.unmodifiable(path);
+  final TreemapNode<K> node;
+  final double weight;
+  final List<TreemapPathEntry<K>> path;
+  TreemapKey<K> get key => TreemapKey.source(node.key);
+}
+
 /// Stores the complete immutable output of one layout pass.
 final class TreemapGeometrySnapshot<K> {
   TreemapGeometrySnapshot({
@@ -220,7 +234,9 @@ final class TreemapGeometrySnapshot<K> {
     required Iterable<TreemapPathEntry<K>> path,
     required this.focusKey,
     this.revision = 0,
-  }) : nodes = List.unmodifiable(nodes),
+    Iterable<TreemapHiddenItem<K>> hiddenItems = const [],
+  }) : hiddenItems = List.unmodifiable(hiddenItems),
+       nodes = List.unmodifiable(nodes),
        path = List.unmodifiable(path),
        index = UnmodifiableMapView({for (final node in nodes) node.key: node});
 
@@ -238,6 +254,7 @@ final class TreemapGeometrySnapshot<K> {
   final List<TreemapPathEntry<K>> path;
   final TreemapKey<K>? focusKey;
   final int revision;
+  final List<TreemapHiddenItem<K>> hiddenItems;
 
   String toStringDeep({int maximumNodes = 20}) {
     final buffer = StringBuffer(
@@ -482,6 +499,7 @@ abstract final class TreemapGeometryTransition {
       path: t < .5 ? from.path : to.path,
       focusKey: t < .5 ? from.focusKey : to.focusKey,
       revision: to.revision,
+      hiddenItems: to.hiddenItems,
     );
   }
 

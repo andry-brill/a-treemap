@@ -247,7 +247,7 @@ void main() {
       ..zoomTo('group');
     addTearDown(controller.dispose);
     final presentation = TreemapPresentationState.fromData(
-      tree: tree,
+      data: TreemapData.fromTree(tree),
       targetSnapshot: TreemapLayoutEngine<String>().layout(
         tree: tree,
         viewport: const TreemapBounds.fromLTWH(0, 0, 300, 200),
@@ -340,7 +340,7 @@ void main() {
       ..zoomTo('group');
     addTearDown(controller.dispose);
     final presentation = TreemapPresentationState.fromData(
-      tree: tree,
+      data: TreemapData.fromTree(tree),
       targetSnapshot: TreemapLayoutEngine<String>().layout(
         tree: tree,
         viewport: const TreemapBounds.fromLTWH(0, 0, 300, 200),
@@ -463,7 +463,9 @@ void main() {
             width: 300,
             height: 200,
             child: TreemapChart<String>(
-              tree: TreemapNormalizer.normalize(_manyNodes(3)),
+              data: TreemapData.fromTree(
+                TreemapNormalizer.normalize(_manyNodes(3)),
+              ),
               tiles: testTreemapTiles(),
               labels: testTreemapLabels(),
             ),
@@ -485,7 +487,9 @@ void main() {
             width: 300,
             height: 200,
             child: TreemapChart<String>(
-              tree: TreemapNormalizer.normalize(_manyNodes(3)),
+              data: TreemapData.fromTree(
+                TreemapNormalizer.normalize(_manyNodes(3)),
+              ),
               tiles: testTreemapTiles(),
               labels: testTreemapLabels(
                 config: TreemapLabelConfig(
@@ -568,7 +572,9 @@ void main() {
         width: 500,
         height: 300,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_manyNodes(20)),
+          data: TreemapData.fromTree(
+            TreemapNormalizer.normalize(_manyNodes(20)),
+          ),
           tiles: testTreemapTiles(),
           labels: TreemapWidgetLabels(
             maximumNodes: 3,
@@ -606,10 +612,12 @@ void main() {
         width: 180,
         height: 80,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_manyNodes(12)),
+          data: TreemapData.fromTree(
+            TreemapNormalizer.normalize(_manyNodes(12)),
+          ),
           tiles: testTreemapTiles(),
           layout: TreemapLayoutConfig(
-            minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+            nodeStrategy: const TreemapNodeStrategy<String>.readable(),
           ),
           labels: testTreemapLabels(
             config: TreemapLabelConfig(
@@ -645,7 +653,9 @@ void main() {
           width: 720,
           height: 320,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_manyNodes(5)),
+            data: TreemapData.fromTree(
+              TreemapNormalizer.normalize(_manyNodes(5)),
+            ),
             tiles: testTreemapTiles(colorScale: scale),
             labels: testTreemapLabels(),
             surrounding: TreemapBreadcrumbs(
@@ -665,7 +675,9 @@ void main() {
           width: 720,
           height: 320,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_manyNodes(5)),
+            data: TreemapData.fromTree(
+              TreemapNormalizer.normalize(_manyNodes(5)),
+            ),
             tiles: testTreemapTiles(colorScale: scale),
             labels: testTreemapLabels(),
             surrounding: TreemapLegend(

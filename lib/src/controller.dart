@@ -1,10 +1,15 @@
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+
+import 'presentation/hidden_items_state.dart';
 
 import 'geometry.dart';
 import 'layout.dart';
 import 'model.dart';
+
+part 'controller_hidden_items.dart';
 
 /// Describes the outcome of a controller navigation command.
 enum TreemapCommandStatus {
@@ -66,6 +71,47 @@ final class TreemapController<K> extends ChangeNotifier
     with DiagnosticableTreeMixin {
   TreemapController({this.maximumSelections = 1})
     : assert(maximumSelections == null || maximumSelections > 0);
+
+  final _hiddenNotifier = ValueNotifier<TreemapHiddenItemsState<K>>(
+    TreemapHiddenItemsState<K>.empty(),
+  );
+  late final ValueListenable<TreemapHiddenItemsState<K>> _hiddenView =
+      _HiddenItemsView(_hiddenNotifier);
+  TreemapControllerAttachment<K>? _attachment;
+  TreemapHiddenItemsState<K>? _pendingHidden;
+  bool _hiddenScheduled = false;
+  bool _disposed = false;
+
+  /// Destination-layout output of the attached chart. Read-only and independent
+  /// of navigation/selection notifications. Empty before layout or after detach.
+  /// One chart may attach at a time; any number of widgets may listen.
+  ValueListenable<TreemapHiddenItemsState<K>> get hiddenItems => _hiddenView;
+
+  void _notifySourceCleared() => notifyListeners();
+
+  void _queueHidden(TreemapHiddenItemsState<K> state) {
+    if (_disposed) return;
+    _pendingHidden = state;
+    if (_hiddenScheduled) return;
+    _hiddenScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (_disposed) return;
+      _hiddenScheduled = false;
+      final next = _pendingHidden;
+      _pendingHidden = null;
+      if (next != null) _hiddenNotifier.value = next;
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _attachment = null;
+    _pendingHidden = null;
+    _hiddenNotifier.dispose();
+    super.dispose();
+  }
 
   final int? maximumSelections;
   TreemapNormalizedTree<K>? _tree;
@@ -219,6 +265,7 @@ final class TreemapController<K> extends ChangeNotifier
   }
 
   void selectEntry(TreemapKey<K> key, {bool toggle = false}) {
+    if (_tree == null) return;
     if (key.isSource && !(_tree?.nodes.containsKey(key.sourceKey) ?? false)) {
       return;
     }
@@ -237,6 +284,7 @@ final class TreemapController<K> extends ChangeNotifier
   }
 
   void setSelection(Iterable<TreemapKey<K>> keys) {
+    if (_tree == null) return;
     final next = LinkedHashSet<TreemapKey<K>>.of(
       keys.where(
         (key) =>

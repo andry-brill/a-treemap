@@ -59,7 +59,7 @@ class MaterialTreemapBreadcrumbItem extends StatelessWidget {
     this.animationCurve = Curves.linear,
     this.indicatorColor,
     this.inactiveIndicatorColor = Colors.transparent,
-    this.indicatorWidth = 2,
+    this.indicatorWidth = 0,
     this.textStyle,
     this.maxLines = 1,
     this.overflow = TextOverflow.ellipsis,
@@ -121,12 +121,15 @@ class MaterialTreemapBreadcrumbItem extends StatelessWidget {
           curve: animationCurve,
           decoration: BoxDecoration(
             border: Border(
-              bottom: BorderSide(
-                color: isCurrent
-                    ? indicatorColor ?? Theme.of(context).colorScheme.primary
-                    : inactiveIndicatorColor,
-                width: indicatorWidth,
-              ),
+              bottom: indicatorWidth == 0
+                  ? BorderSide.none
+                  : BorderSide(
+                      color: isCurrent
+                          ? indicatorColor ??
+                                Theme.of(context).colorScheme.primary
+                          : inactiveIndicatorColor,
+                      width: indicatorWidth,
+                    ),
             ),
           ),
           child: Text(
@@ -134,10 +137,41 @@ class MaterialTreemapBreadcrumbItem extends StatelessWidget {
             semanticsLabel: semanticLabel ?? label,
             maxLines: maxLines,
             overflow: overflow,
-            style: textStyle ?? Theme.of(context).textTheme.bodyMedium,
+            style:
+                textStyle ??
+                Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: isCurrent
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                  fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
+                  decoration: TextDecoration.none,
+                ),
           ),
         ),
       ),
     ),
+  );
+}
+
+/// A horizontal scale with its title above the bar, without scaling text.
+class MaterialTreemapScaleLegend extends StatelessWidget {
+  const MaterialTreemapScaleLegend({
+    super.key,
+    required this.title,
+    required this.child,
+  });
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: Theme.of(context).textTheme.labelMedium),
+      const SizedBox(height: 4),
+      child,
+    ],
   );
 }

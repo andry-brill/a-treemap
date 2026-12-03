@@ -67,7 +67,7 @@ void main() {
         for (final widgets in [false, true]) {
           await tester.pumpTreemapApp(
             TreemapChart<String>(
-              tree: _tree,
+              data: TreemapData.fromTree(_tree),
               tiles: tiles,
               labels: widgets
                   ? TreemapWidgetLabels<String>(
@@ -95,7 +95,7 @@ void main() {
     Future<void> show(Color color) async {
       await tester.pumpTreemapApp(
         TreemapChart<String>(
-          tree: _tree,
+          data: TreemapData.fromTree(_tree),
           tiles: TreemapNoopTileLayer(
             appearance: TreemapAppearanceResolver<String>(
               colorScale: TreemapColorScale.exact({}, fallback: color),
@@ -161,7 +161,7 @@ void main() {
       );
       await tester.pumpTreemapApp(
         TreemapChart<String>(
-          tree: _tree,
+          data: TreemapData.fromTree(_tree),
           tiles: tiles,
           labels: TreemapCanvasLabels(
             parentLabels: const TreemapParentLabelConfig(),
@@ -198,7 +198,7 @@ void main() {
         tiles = _CaptureTiles(appearance);
         await tester.pumpTreemapApp(
           TreemapChart<String>(
-            tree: _tree,
+            data: TreemapData.fromTree(_tree),
             tiles: tiles,
             labels: TreemapCanvasLabels(),
           ),
@@ -233,7 +233,7 @@ void main() {
       var calls = 0;
       await tester.pumpTreemapApp(
         TreemapChart<String>(
-          tree: _tree,
+          data: TreemapData.fromTree(_tree),
           tiles: TreemapNoopTileLayer(appearance: appearance),
           labels: TreemapCanvasLabels(
             config: TreemapLabelConfig(
@@ -282,7 +282,7 @@ void main() {
       };
       await tester.pumpTreemapApp(
         TreemapChart<String>(
-          tree: _tree,
+          data: TreemapData.fromTree(_tree),
           tiles: tiles,
           labels: TreemapCanvasLabels(),
         ),
@@ -315,7 +315,7 @@ void main() {
       ]) {
         await tester.pumpTreemapApp(
           TreemapChart<String>(
-            tree: _tree,
+            data: TreemapData.fromTree(_tree),
             tiles: tiles,
             labels: TreemapCanvasLabels(),
           ),
@@ -336,7 +336,7 @@ void main() {
       final appearance = TreemapAppearanceResolver<String>(colorScale: _scale);
       final tiles = _CaptureTiles(appearance);
       await tester.pumpTreemapApp(
-        TreemapChart<String>(tree: _tree, tiles: tiles),
+        TreemapChart<String>(data: TreemapData.fromTree(_tree), tiles: tiles),
       );
       await tester.pumpAndSettle();
       final prior = tiles.visual;

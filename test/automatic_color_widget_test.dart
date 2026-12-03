@@ -52,7 +52,7 @@ Widget _chart({
 }) {
   final appearance = TreemapAppearanceResolver<String>(colorScale: scale);
   return TreemapChart<String>(
-    tree: tree,
+    data: TreemapData.fromTree(tree),
     controller: controller,
     layout: TreemapLayoutConfig(maxVisibleDepth: depth),
     tiles: TreemapTiles(appearance: appearance),
@@ -348,7 +348,7 @@ void main() {
           TreemapLegendView(
             scale: scale,
             presentation: TreemapPresentationState.fromData(
-              tree: TreemapNormalizer.normalize(_tree()),
+              data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
             ),
             config: const TreemapLegendConfig.bar(
               titleBuilder: testLegendTitle,
@@ -365,10 +365,12 @@ void main() {
           TreemapLegendView(
             scale: scale,
             presentation: TreemapPresentationState.fromData(
-              tree: TreemapNormalizer.normalize(
-                TreemapNode(
-                  key: 'root',
-                  children: [TreemapNode(key: 'x', weight: 7)],
+              data: TreemapData.fromTree(
+                TreemapNormalizer.normalize(
+                  TreemapNode(
+                    key: 'root',
+                    children: [TreemapNode(key: 'x', weight: 7)],
+                  ),
                 ),
               ),
             ),
@@ -441,7 +443,7 @@ void main() {
           width: 600,
           height: height,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(root),
+            data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
             controller: controller,
             tiles: TreemapTiles(
               appearance: TreemapAppearanceResolver(colorScale: scale),

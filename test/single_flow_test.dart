@@ -46,7 +46,7 @@ final class _Capture implements TreemapTileLayer<String> {
   }
 }
 
-final class _CountingLayout implements ITreemapLayoutStrategy<String> {
+final class _CountingLayout implements TreemapLayoutStrategy<String> {
   int calls = 0;
   @override
   Map<TreemapKey<String>, TreemapBounds> layout(
@@ -180,7 +180,7 @@ void main() {
       expect(snapshot.nodes, isEmpty);
       expect(snapshot.focusKey, const TreemapKey.source('a'));
       final state = TreemapPresentationState.fromData(
-        tree: tree,
+        data: TreemapData.fromTree(tree),
         targetSnapshot: snapshot,
         hoveredKey: const TreemapKey.source('ten'),
       );
@@ -205,7 +205,7 @@ void main() {
       var notifications = 0;
       controller.addListener(() => notifications++);
       Widget chart(Color background) => TreemapChart<String>(
-        tree: tree,
+        data: TreemapData.fromTree(tree),
         controller: controller,
         tiles: tiles,
         layout: TreemapLayoutConfig(
@@ -271,7 +271,7 @@ void main() {
       final tiles = _Capture(TreemapTiles(appearance: appearance));
       await tester.pumpTreemapApp(
         TreemapChart<String>(
-          tree: _tree(),
+          data: TreemapData.fromTree(_tree()),
           tiles: tiles,
           labels: TreemapCanvasLabels(),
         ),
@@ -297,7 +297,10 @@ void main() {
       ),
     );
     await tester.pumpTreemapApp(
-      TreemapChart<String>(tree: _tree(), tiles: _ThemedTiles(resolver)),
+      TreemapChart<String>(
+        data: TreemapData.fromTree(_tree()),
+        tiles: _ThemedTiles(resolver),
+      ),
     );
     await tester.pumpAndSettle();
     expect(
@@ -334,7 +337,7 @@ void main() {
       final layer = _LiveThemedTiles(brightness, resolver);
       final tiles = _Capture(layer);
       await tester.pumpTreemapApp(
-        TreemapChart<String>(tree: _tree(), tiles: tiles),
+        TreemapChart<String>(data: TreemapData.fromTree(_tree()), tiles: tiles),
       );
       await tester.pumpAndSettle();
       final visual = tiles.visual;
@@ -367,7 +370,7 @@ void main() {
     final tiles = _Capture();
     TreemapPresentationState<String>? output;
     Widget chart() => TreemapChart<String>(
-      tree: tree,
+      data: TreemapData.fromTree(tree),
       controller: controller,
       tiles: tiles,
       onPresentationChanged: (state) => output = state,
@@ -411,7 +414,7 @@ void main() {
       var tree = _tree();
       var rehover = false;
       Widget chart() => TreemapChart<String>(
-        tree: tree,
+        data: TreemapData.fromTree(tree),
         tiles: tiles,
         interaction: TreemapInteractionConfig(
           onHoverChanged: (details) => hovers.add(details?.key),
@@ -450,7 +453,7 @@ void main() {
       final phases = <SchedulerPhase>[];
       await tester.pumpTreemapApp(
         TreemapChart<String>(
-          tree: _tree(),
+          data: TreemapData.fromTree(_tree()),
           tiles: tiles,
           onPresentationChanged: (state) {
             states.add(state);
@@ -510,15 +513,16 @@ void main() {
                   width: width,
                   height: 400,
                   child: TreemapChart<String>(
-                    tree: tree,
+                    data: TreemapData.fromTree(tree),
                     controller: controller,
                     tiles: tiles,
                     layout: TreemapLayoutConfig(
                       minimumWidth: cull ? 150 : 0,
-                      minimumNodePolicy: TreemapMinimumNodePolicy.hide,
+                      nodeStrategy:
+                          const TreemapNodeStrategy<String>.hideSmall(),
                       policy: const TreemapLayoutPolicy(
                         rootRule: TreemapLayoutRule(
-                          algorithm: TreemapLayoutAlgorithm.dice,
+                          strategy: TreemapLayoutStrategy<String>.dice(),
                         ),
                       ),
                     ),
@@ -588,7 +592,7 @@ void main() {
       final proposals = <Set<TreemapKey<String>>>[];
       var tree = _tree();
       Widget chart() => TreemapChart<String>(
-        tree: tree,
+        data: TreemapData.fromTree(tree),
         controller: controller,
         tiles: tiles,
         selection: TreemapSelectionConfig(
@@ -630,7 +634,7 @@ void main() {
       Future<void> show(double color) async {
         await tester.pumpTreemapApp(
           TreemapChart<String>(
-            tree: _tree(color: color),
+            data: TreemapData.fromTree(_tree(color: color)),
             tiles: tiles,
             transition: TreemapTransitions.standard,
           ),
@@ -644,7 +648,7 @@ void main() {
       final previous = tiles.visual.presentation;
       await tester.pumpTreemapApp(
         TreemapChart<String>(
-          tree: _tree(color: 50),
+          data: TreemapData.fromTree(_tree(color: 50)),
           tiles: tiles,
           transition: TreemapTransitions.standard,
         ),
@@ -680,7 +684,7 @@ void main() {
     Future<void> show(TreemapNormalizedTree<String> tree) =>
         tester.pumpTreemapApp(
           TreemapChart<String>(
-            tree: tree,
+            data: TreemapData.fromTree(tree),
             tiles: tiles,
             interaction: TreemapInteractionConfig(
               longPressDuration: const Duration(milliseconds: 200),

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'playground/location.dart';
-import 'playground/router.dart';
-import 'playground/store.dart';
-import 'playground/url_strategy_stub.dart'
-    if (dart.library.js_interop) 'playground/url_strategy_web.dart';
+import 'showcase/location.dart';
+import 'showcase/router.dart';
+import 'showcase/store.dart';
+import 'showcase/url_strategy_stub.dart'
+    if (dart.library.js_interop) 'showcase/url_strategy_web.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,7 +19,7 @@ class TreemapExampleApp extends StatefulWidget {
     this.initialUri,
     this.routeProvider,
   });
-  final PlaygroundStore? store;
+  final ShowcaseStore? store;
   final Uri? initialUri;
   final RouteInformationProvider? routeProvider;
   @override
@@ -27,24 +27,22 @@ class TreemapExampleApp extends StatefulWidget {
 }
 
 class _TreemapExampleAppState extends State<TreemapExampleApp> {
-  late final PlaygroundStore _store;
-  late final PlaygroundRouterDelegate _delegate;
+  late final ShowcaseStore _store;
+  late final ShowcaseRouterDelegate _delegate;
   late final RouteInformationProvider _provider;
-  String _theme = 'light';
+  bool _dark = false;
   @override
   void initState() {
     super.initState();
     final initial =
         widget.initialUri ??
         Uri.parse(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
-    _store =
-        widget.store ??
-        PlaygroundStore(initial: PlaygroundLocationCodec.decode(initial));
-    _theme = _store.preview.text('environment.theme');
-    _delegate = PlaygroundRouterDelegate(_store);
+    _store = widget.store ?? ShowcaseStore(initial: decodeLocation(initial));
+    _dark = _store.settings.appearance.dark;
+    _delegate = ShowcaseRouterDelegate(_store);
     _provider =
         widget.routeProvider ??
-        PlaygroundRouteProvider(
+        ShowcaseRouteProvider(
           store: _store,
           initialRouteInformation: RouteInformation(
             uri:
@@ -56,8 +54,8 @@ class _TreemapExampleAppState extends State<TreemapExampleApp> {
   }
 
   void _onThemeChanged() {
-    final next = _store.preview.text('environment.theme');
-    if (_theme != next && mounted) setState(() => _theme = next);
+    final next = _store.settings.appearance.dark;
+    if (_dark != next && mounted) setState(() => _dark = next);
   }
 
   @override
@@ -65,7 +63,7 @@ class _TreemapExampleAppState extends State<TreemapExampleApp> {
     _store.removeListener(_onThemeChanged);
     _delegate.dispose();
     if (widget.routeProvider == null) {
-      (_provider as PlaygroundRouteProvider).dispose();
+      (_provider as ShowcaseRouteProvider).dispose();
     }
     if (widget.store == null) _store.dispose();
     super.dispose();
@@ -77,19 +75,19 @@ class _TreemapExampleAppState extends State<TreemapExampleApp> {
     theme: ThemeData(
       colorSchemeSeed: const Color(0xFF5061A7),
       useMaterial3: true,
+      fontFamily: 'Inter',
+      scaffoldBackgroundColor: const Color(0xFFF3F5FA),
     ),
     darkTheme: ThemeData(
       brightness: Brightness.dark,
+      fontFamily: 'Inter',
+      scaffoldBackgroundColor: const Color(0xFF11151E),
       colorSchemeSeed: const Color(0xFF5061A7),
       useMaterial3: true,
     ),
-    themeMode: _theme == 'dark'
-        ? ThemeMode.dark
-        : _theme == 'system'
-        ? ThemeMode.system
-        : ThemeMode.light,
+    themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
     routeInformationProvider: _provider,
-    routeInformationParser: const PlaygroundRouteParser(),
+    routeInformationParser: const ShowcaseRouteParser(),
     routerDelegate: _delegate,
   );
 }

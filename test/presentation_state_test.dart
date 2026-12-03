@@ -53,7 +53,7 @@ void main() {
       final layout = TreemapLayoutConfig<String>(maxVisibleDepth: 1);
       Widget chart(bool surround) => _app(
         TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(root),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
           controller: controller,
           tiles: tiles,
           layout: layout,
@@ -110,7 +110,9 @@ void main() {
           children: [
             Expanded(
               child: TreemapChart<String>(
-                tree: TreemapNormalizer.normalize(_tree()),
+                data: TreemapData.fromTree(
+                  TreemapNormalizer.normalize(_tree()),
+                ),
                 tiles: left,
                 surrounding: TreemapLegend(
                   scale: _scale,
@@ -124,7 +126,9 @@ void main() {
             ),
             Expanded(
               child: TreemapChart<String>(
-                tree: TreemapNormalizer.normalize(secondRoot),
+                data: TreemapData.fromTree(
+                  TreemapNormalizer.normalize(secondRoot),
+                ),
                 tiles: right,
                 surrounding: TreemapLegend(
                   scale: _scale,
@@ -163,22 +167,24 @@ void main() {
               width: 600,
               height: 300,
               child: TreemapChart<String>(
-                tree: TreemapNormalizer.normalize(
-                  TreemapNode(
-                    key: 'root',
-                    children: [
-                      TreemapNode(key: 'large', weight: 1000),
-                      TreemapNode(key: 'small1', weight: 1),
-                      TreemapNode(key: 'small2', weight: weight),
-                    ],
+                data: TreemapData.fromTree(
+                  TreemapNormalizer.normalize(
+                    TreemapNode(
+                      key: 'root',
+                      children: [
+                        TreemapNode(key: 'large', weight: 70),
+                        TreemapNode(key: 'small1', weight: 1),
+                        TreemapNode(key: 'small2', weight: weight),
+                      ],
+                    ),
                   ),
                 ),
                 controller: controller,
                 tiles: tiles,
                 layout: TreemapLayoutConfig(
                   minimumWidth: 20,
-                  minimumHeight: 20,
-                  minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+                  minimumHeight: 200,
+                  nodeStrategy: const TreemapNodeStrategy<String>.readable(),
                 ),
               ),
             ),
@@ -196,7 +202,7 @@ void main() {
           .singleWhere((node) => node.isAggregate);
       tiles.visual.actions.hover(aggregate.key);
       await tester.pumpAndSettle();
-      expect(tiles.visual.presentation.hoveredColor, 1003);
+      expect(tiles.visual.presentation.hoveredColor, 3);
       notifications = 0;
       await show(4);
       expect(tiles.visual.presentation.hoveredColor, isNull);
@@ -211,15 +217,15 @@ void main() {
       expect(replacement.key, isNot(aggregate.key));
       tiles.visual.actions.hover(replacement.key);
       await tester.pumpAndSettle();
-      expect(tiles.visual.presentation.hoveredColor, 1005);
+      expect(tiles.visual.presentation.hoveredColor, 5);
       final state = tiles.visual.presentation;
       tiles.visual.actions.revealAggregate(replacement.key);
       await tester.pumpAndSettle();
       expect(tiles.visual.presentation.hoveredColor, isNull);
-      expect(tiles.visual.presentation.resolveColorScale(_scale).maximum, 1000);
+      expect(tiles.visual.presentation.resolveColorScale(_scale).maximum, 4);
       expect(
         state.hoveredColor,
-        1005,
+        5,
       ); // Already delivered output stays immutable.
     },
   );
@@ -234,7 +240,7 @@ void main() {
           StatefulBuilder(
             builder: (context, setState) {
               return TreemapChart<String>(
-                tree: tree,
+                data: TreemapData.fromTree(tree),
                 tiles: const TreemapNoopTileLayer(),
                 layout: TreemapLayoutConfig(maxVisibleDepth: 1),
                 onPresentationChanged: (_) => setState(() => publications++),
@@ -265,7 +271,7 @@ void main() {
             width: width,
             height: 300,
             child: TreemapChart<String>(
-              tree: TreemapNormalizer.normalize(root),
+              data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
               controller: controller,
               tiles: tiles,
               layout: TreemapLayoutConfig(maxVisibleDepth: depth),
@@ -305,7 +311,7 @@ void main() {
     await tester.pumpWidget(
       _app(
         TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: tiles,
           layout: TreemapLayoutConfig(maxVisibleDepth: 1),
           surrounding: TreemapSurroundingGrid(
@@ -349,7 +355,9 @@ void main() {
             children: [
               Expanded(
                 child: TreemapChart<String>(
-                  tree: TreemapNormalizer.normalize(_tree()),
+                  data: TreemapData.fromTree(
+                    TreemapNormalizer.normalize(_tree()),
+                  ),
                   controller: controller,
                   tiles: tiles,
                   layout: TreemapLayoutConfig(maxVisibleDepth: 1),
@@ -412,7 +420,7 @@ void main() {
       final publications = <TreemapPresentationState<String>>[];
       Widget chart(TreemapController<String> controller) => _app(
         TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(root),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
           controller: controller,
           tiles: tiles,
           onPresentationChanged: publications.add,

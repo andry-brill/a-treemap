@@ -72,7 +72,7 @@ void main() {
             children: [
               Expanded(
                 child: TreemapChart<String>(
-                  tree: tree,
+                  data: TreemapData.fromTree(tree),
                   controller: controller,
                   tiles: TreemapTiles(
                     appearance: TreemapAppearanceResolver(colorScale: scale),

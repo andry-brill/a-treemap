@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:any_treemap/any_treemap.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/layout_strategies.dart';
 
 TreemapNode<String> _flat(List<double> weights) => TreemapNode(
   key: 'root',
@@ -12,19 +13,18 @@ TreemapNode<String> _flat(List<double> weights) => TreemapNode(
 );
 
 TreemapLayoutConfig<String> _config(
-  TreemapLayoutAlgorithm algorithm, {
+  TreemapLayoutStrategy<String> algorithm, {
   TreemapSortPolicy sort = TreemapSortPolicy.sourceOrder,
   TreemapLayoutDirection direction = TreemapLayoutDirection.topLeft,
-  TreemapAxisOrder axis = TreemapAxisOrder.horizontalFirst,
+  TreemapAxis axis = TreemapAxis.horizontal,
   double spacing = 0,
 }) => TreemapLayoutConfig(
   innerSpacing: spacing,
   policy: TreemapLayoutPolicy(
     rootRule: TreemapLayoutRule(
-      algorithm: algorithm,
+      strategy: withLayoutAxis(algorithm, axis),
       sort: sort,
       direction: direction,
-      axisOrder: axis,
     ),
   ),
 );
@@ -52,7 +52,7 @@ void main() {
     expect(first.minimumArea, 0);
   });
 
-  const algorithms = TreemapLayoutAlgorithm.values;
+  const algorithms = layoutStrategies;
   for (final algorithm in algorithms) {
     test('$algorithm satisfies geometry invariants', () {
       final snapshot = TreemapLayoutEngine<String>().layout(
@@ -75,12 +75,12 @@ void main() {
     final slice = engine.layout(
       tree: TreemapNormalizer.normalize(_flat([1, 3])),
       viewport: const TreemapBounds.fromLTWH(0, 0, 100, 80),
-      config: _config(TreemapLayoutAlgorithm.slice),
+      config: _config(const TreemapLayoutStrategy<String>.slice()),
     );
     final dice = engine.layout(
       tree: TreemapNormalizer.normalize(_flat([1, 3])),
       viewport: const TreemapBounds.fromLTWH(0, 0, 100, 80),
-      config: _config(TreemapLayoutAlgorithm.dice),
+      config: _config(const TreemapLayoutStrategy<String>.dice()),
     );
     expect(slice.nodes.first.bounds.height, closeTo(20, .001));
     expect(dice.nodes.first.bounds.width, closeTo(25, .001));
@@ -90,7 +90,7 @@ void main() {
     final snapshot = TreemapLayoutEngine<String>().layout(
       tree: TreemapNormalizer.normalize(_flat([1, 2])),
       viewport: const TreemapBounds.fromLTWH(0, 0, 100, 80),
-      config: _config(TreemapLayoutAlgorithm.dice),
+      config: _config(const TreemapLayoutStrategy<String>.dice()),
     );
 
     expect(snapshot.nodes.first.bounds.width, closeTo(100 / 3, 1e-10));
@@ -101,13 +101,14 @@ void main() {
         TreemapLayoutEngine<String>().layout(
           tree: TreemapNormalizer.normalize(_flat([1, 3])),
           viewport: const TreemapBounds.fromLTWH(10, 20, 100, 80),
-          config: _config(TreemapLayoutAlgorithm.dice, direction: direction),
+          config: _config(const TreemapLayoutStrategy<String>.dice(), direction: direction),
         );
     final topLeft = run(TreemapLayoutDirection.topLeft).nodes.first.bounds;
     final topRight = run(TreemapLayoutDirection.topRight).nodes.first.bounds;
-    final bottomRight = run(
-      TreemapLayoutDirection.bottomRight,
-    ).nodes.first.bounds;
+    final bottomRight = run(TreemapLayoutDirection.bottomRight)
+        .nodes
+        .first
+        .bounds;
     expect(topLeft.left, 10);
     expect(topRight.right, 110);
     expect(bottomRight.right, 110);
@@ -115,15 +116,15 @@ void main() {
   });
 
   test('binary axis order chooses the first split for square bounds', () {
-    TreemapGeometrySnapshot<String> run(TreemapAxisOrder axis) =>
+    TreemapGeometrySnapshot<String> run(TreemapAxis axis) =>
         TreemapLayoutEngine<String>().layout(
           tree: TreemapNormalizer.normalize(_flat([5, 3, 2])),
           viewport: const TreemapBounds.fromLTWH(0, 0, 100, 100),
-          config: _config(TreemapLayoutAlgorithm.binaryByWeight, axis: axis),
+          config: _config(const TreemapLayoutStrategy<String>.binaryByWeight(), axis: axis),
         );
 
-    final horizontal = run(TreemapAxisOrder.horizontalFirst).nodes.first.bounds;
-    final vertical = run(TreemapAxisOrder.verticalFirst).nodes.first.bounds;
+    final horizontal = run(TreemapAxis.horizontal).nodes.first.bounds;
+    final vertical = run(TreemapAxis.vertical).nodes.first.bounds;
 
     expect(horizontal.height, 100);
     expect(horizontal.width, closeTo(50, .001));
@@ -146,7 +147,7 @@ void main() {
             ),
           ),
           viewport: const TreemapBounds.fromLTWH(0, 0, 100, 100),
-          config: _config(TreemapLayoutAlgorithm.slice, sort: sort),
+          config: _config(const TreemapLayoutStrategy<String>.slice(), sort: sort),
         )
         .nodes
         .map((node) => node.node?.key)
@@ -175,14 +176,14 @@ void main() {
       config: TreemapLayoutConfig(
         policy: TreemapLayoutPolicy(
           rootRule: const TreemapLayoutRule(
-            algorithm: TreemapLayoutAlgorithm.squarified,
+            strategy: TreemapLayoutStrategy<String>.squarified(),
           ),
           byChildDepth: const {
-            2: TreemapLayoutRule(algorithm: TreemapLayoutAlgorithm.slice),
+            2: TreemapLayoutRule(strategy: TreemapLayoutStrategy<String>.slice()),
           },
           byParentKey: const {
             'special': TreemapLayoutRule(
-              algorithm: TreemapLayoutAlgorithm.dice,
+              strategy: TreemapLayoutStrategy<String>.dice(),
             ),
           },
         ),
@@ -196,23 +197,18 @@ void main() {
 
   test('minimum visibility aggregates with collision-free membership', () {
     final engine = TreemapLayoutEngine<String>();
-    final root = _flat([100, 1, 1, 1]);
+    final root = _flat([70, 25, 3, 2]);
     TreemapGeometrySnapshot<String> run(double width) => engine.layout(
       tree: TreemapNormalizer.normalize(root),
       viewport: TreemapBounds.fromLTWH(0, 0, width, 100),
       config: TreemapLayoutConfig(
         minimumWidth: 20,
-        minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+        nodeStrategy: const TreemapNodeStrategy<String>.readable(),
       ),
     );
     final narrow = run(100);
     final aggregate = narrow.nodes.singleWhere((node) => node.isAggregate);
-    expect(aggregate.aggregateMembers.map((node) => node.key), {
-      'n0',
-      'n1',
-      'n2',
-      'n3',
-    });
+    expect(aggregate.aggregateMembers.map((node) => node.key), {'n2', 'n3'});
     expect(aggregate.key, isNot(const TreemapKey.source('root')));
     expect(aggregate.bounds.width, greaterThanOrEqualTo(20));
     final wide = run(2000);
@@ -259,7 +255,7 @@ void main() {
         innerSpacing: 16,
         minimumWidth: 48,
         minimumHeight: 32,
-        minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+        nodeStrategy: const TreemapNodeStrategy<String>.readable(),
       ),
     );
     final leaf = snapshot.index[const TreemapKey.source('n6')]!;

@@ -44,7 +44,7 @@ Widget _chart(
     width: size.width,
     height: size.height,
     child: TreemapChart<String>(
-      tree: tree ?? _tree,
+      data: TreemapData.fromTree(tree ?? _tree),
       tiles: layer,
       layout: layout,
       transition: transition,
@@ -325,7 +325,7 @@ void main() {
       layout: const TreemapLayoutConfig(
         policy: TreemapLayoutPolicy(
           rootRule: TreemapLayoutRule(
-            algorithm: TreemapLayoutAlgorithm.dice,
+            strategy: TreemapLayoutStrategy<String>.dice(),
             sort: TreemapSortPolicy.sourceOrder,
           ),
         ),
@@ -337,9 +337,9 @@ void main() {
     );
     await tester.pumpTreemapApp(chart(2));
     await tester.pumpAndSettle();
-    final before = _painter(
-      tester,
-    ).entries.firstWhere((e) => e.key == _leaf).painter;
+    final before = _painter(tester).entries
+        .firstWhere((e) => e.key == _leaf)
+        .painter;
     await tester.pumpTreemapApp(chart(8));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -398,9 +398,8 @@ void main() {
               widget.painter is TreemapCenteredTextPainter<String>,
         ),
       );
-      TreemapPresentationScope.maybeActionsOf<String>(
-        paintElement,
-      )!.focus(_leaf);
+      TreemapPresentationScope.maybeActionsOf<String>(paintElement)!
+          .focus(_leaf);
       await tester.pump();
       expect(states, contains(TreemapVisualState.focused));
       final chart = tester.widget<TreemapChart<String>>(
@@ -429,9 +428,10 @@ void main() {
             TreemapNode(
               key: 'branch',
               children: [
-                TreemapNode(key: 'big', weight: 98),
-                TreemapNode(key: 'tiny-a', weight: 1),
-                TreemapNode(key: 'tiny-b', weight: 1),
+                TreemapNode(key: 'big', weight: 70),
+                TreemapNode(key: 'medium', weight: 20),
+                TreemapNode(key: 'tiny-a', weight: 5),
+                TreemapNode(key: 'tiny-b', weight: 5),
               ],
             ),
           ],
@@ -455,7 +455,7 @@ void main() {
           layout: const TreemapLayoutConfig(
             minimumWidth: 40,
             minimumHeight: 30,
-            minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+            nodeStrategy: TreemapNodeStrategy<String>.readable(),
           ),
         ),
       );

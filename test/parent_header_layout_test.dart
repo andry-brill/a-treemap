@@ -1,6 +1,7 @@
 import 'package:any_treemap/any_treemap.dart';
 import 'package:any_treemap/src/layout.dart' show TreemapLayoutRequest;
 import 'package:flutter_test/flutter_test.dart';
+import 'support/layout_strategies.dart';
 
 final _tree = TreemapNormalizer.normalize(
   TreemapNode<String>(
@@ -65,14 +66,14 @@ void main() {
     }
   });
 
-  for (final algorithm in TreemapLayoutAlgorithm.values) {
+  for (final algorithm in layoutStrategies) {
     test(
       '$algorithm reserves nested headers without changing sibling allocation',
       () {
         final engine = TreemapLayoutEngine<String>();
         final config = TreemapLayoutConfig<String>(
           policy: TreemapLayoutPolicy(
-            rootRule: TreemapLayoutRule(algorithm: algorithm),
+            rootRule: TreemapLayoutRule(strategy: algorithm),
           ),
           levelPadding: const TreemapInsets.all(4),
         );
@@ -160,50 +161,36 @@ void main() {
     },
   );
 
-  test(
-    'child culling preserves a single header and aggregates stay ordinary tiles',
-    () {
-      final tree = TreemapNormalizer.normalize(
-        TreemapNode<String>(
-          key: 'root',
-          children: [
-            TreemapNode(
-              key: 'parent',
-              children: [
-                TreemapNode(key: 'a', weight: 1),
-                TreemapNode(key: 'b', weight: 1),
-              ],
-            ),
-          ],
-        ),
-      );
-      for (final policy in [
-        TreemapMinimumNodePolicy.hide,
-        TreemapMinimumNodePolicy.aggregate,
-      ]) {
-        final snapshot = TreemapLayoutRequest<String>(
-          tree: tree,
-          viewport: _viewport,
-          config: TreemapLayoutConfig(
-            minimumHeight: 1000,
-            minimumNodePolicy: policy,
+  test('impossible minimums hide a singleton parent without duplicating descendants', () {
+    final tree = TreemapNormalizer.normalize(
+      TreemapNode<String>(
+        key: 'root',
+        children: [
+          TreemapNode(
+            key: 'parent',
+            children: [
+              TreemapNode(key: 'a', weight: 1),
+              TreemapNode(key: 'b', weight: 1),
+            ],
           ),
-          parentHeaderHeight: 40,
-        ).execute(TreemapLayoutEngine<String>());
-        expect(snapshot.index[_parent]!.headerBounds, isNotNull);
-        expect(
-          snapshot.nodes,
-          hasLength(policy == TreemapMinimumNodePolicy.hide ? 1 : 2),
-        );
-        for (final aggregate in snapshot.nodes.where(
-          (node) => node.isAggregate,
-        )) {
-          expect(aggregate.headerBounds, isNull);
-          expect(aggregate.weight, 2);
-        }
-      }
-    },
-  );
+        ],
+      ),
+    );
+    for (final policy in [
+      const TreemapNodeStrategy<String>.hideSmall(),
+      const TreemapNodeStrategy<String>.readable(),
+    ]) {
+      final snapshot = TreemapLayoutRequest<String>(
+        tree: tree,
+        viewport: _viewport,
+        config: TreemapLayoutConfig(minimumHeight: 1000, nodeStrategy: policy),
+        parentHeaderHeight: 40,
+      ).execute(TreemapLayoutEngine<String>());
+      expect(snapshot.nodes, isEmpty);
+      expect(snapshot.hiddenItems.single.node.key, 'parent');
+      expect(snapshot.hiddenItems.single.weight, 2);
+    }
+  });
 
   test('header transitions keep entering children below the moving header', () {
     final engine = TreemapLayoutEngine<String>();

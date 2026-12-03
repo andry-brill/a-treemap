@@ -3,25 +3,31 @@ import 'package:flutter/widgets.dart';
 import '../appearance/resolver.dart';
 import '../controller.dart';
 import 'context.dart';
+import '../layers/breadcrumbs.dart';
+import '../layers/legend.dart';
 import 'label_placement.dart';
 import 'state.dart';
+import 'sizing.dart';
+import 'hidden_items.dart';
+import 'hidden_items_scope.dart';
+import 'hidden_items_state.dart';
 
-typedef TreemapNodeWidgetBuilder<K> =
-    Widget Function(BuildContext context, TreemapNodeDetails<K> details);
-typedef TreemapStatefulNodeWidgetBuilder<K> =
-    Widget Function(
-      BuildContext context,
-      TreemapNodeDetails<K> details,
-      Set<TreemapVisualState> states,
-    );
+typedef TreemapNodeWidgetBuilder<K> = Widget Function(
+  BuildContext context,
+  TreemapNodeDetails<K> details,
+);
+typedef TreemapStatefulNodeWidgetBuilder<K> = Widget Function(
+  BuildContext context,
+  TreemapNodeDetails<K> details,
+  Set<TreemapVisualState> states,
+);
 
 /// Builds single-line text from displayed node details and visual states.
-typedef TreemapStatefulNodeTextBuilder<K> =
-    String Function(
-      BuildContext context,
-      TreemapNodeDetails<K> details,
-      Set<TreemapVisualState> states,
-    );
+typedef TreemapStatefulNodeTextBuilder<K> = String Function(
+  BuildContext context,
+  TreemapNodeDetails<K> details,
+  Set<TreemapVisualState> states,
+);
 
 /// Required visual layer that owns all tile rendering.
 abstract interface class TreemapTileLayer<K> {
@@ -96,8 +102,10 @@ abstract interface class TreemapTooltipLayer<K> {
 }
 
 /// Builds arbitrary presentation-aware surrounding content.
-typedef TreemapSurroundingContentBuilder<K> =
-    Widget Function(BuildContext context, TreemapVisualContext<K> visual);
+typedef TreemapSurroundingContentBuilder<K> = Widget Function(
+  BuildContext context,
+  TreemapVisualContext<K> visual,
+);
 
 /// Builds presentation-aware content for a surrounding treemap composition.
 ///
@@ -105,7 +113,23 @@ typedef TreemapSurroundingContentBuilder<K> =
 /// itself. A surrounding layout, such as `TreemapSurroundingGrid`, owns its
 /// placement relative to the treemap viewport.
 abstract interface class TreemapSurroundingContent<K> {
+  /// Stacks content vertically, preserving hidden-content sizing and empty-state
+  /// handling. Spacing is inserted only between resolved, present children.
+  factory TreemapSurroundingContent.column({
+    required List<TreemapSurroundingContent<K>> children,
+    double spacing,
+  }) = _TreemapSurroundingColumn<K>;
+
+  /// Controller-backed hidden sources. In allocated rows, [allocatedExtent]
+  /// reserves a stable height even when empty. Viewport rows use natural height.
+  /// Side slots instead require the grid's explicit side extent in both modes.
+  const factory TreemapSurroundingContent.hiddenItems({
+    required TreemapHiddenItemsBuilder<K> builder,
+    double? allocatedExtent,
+  }) = _TreemapHiddenContent<K>;
+
   /// Adapts a standalone widget to surrounding content.
+  /// Geometry-dependent custom content must reserve stable space in allocated mode.
   const factory TreemapSurroundingContent.widget({required Widget child}) =
       _TreemapSurroundingWidget<K>;
 
@@ -143,6 +167,100 @@ abstract interface class TreemapSurroundingLayer<K> {
   Widget wrap(
     BuildContext context,
     Widget treemap,
-    TreemapVisualContext<K> visual,
+    TreemapVisualContext<K> visual, {
+    required TreemapSizing sizing,
+  });
+}
+
+final class _TreemapHiddenContent<K> implements TreemapSurroundingContent<K> {
+  const _TreemapHiddenContent({required this.builder, this.allocatedExtent})
+    : assert(
+        allocatedExtent == null ||
+            (allocatedExtent >= 0 && allocatedExtent < double.infinity),
+      );
+  final TreemapHiddenItemsBuilder<K> builder;
+  final double? allocatedExtent;
+  @override
+  Widget build(BuildContext context, TreemapVisualContext<K> visual) {
+    final hidden = HiddenItemsScope.of<K>(context);
+    return hidden.isEmpty ? const SizedBox.shrink() : builder(context, hidden);
+  }
+}
+
+/// Internal slot resolution shared by built-in surrounding layouts.
+Widget? resolveSurroundingContent<K>(
+  TreemapSurroundingContent<K>? content,
+  BuildContext context,
+  TreemapVisualContext<K> visual,
+  TreemapSizing sizing, {
+  bool side = false,
+  double? sideExtent,
+}) {
+  if (visual.presentation.data.hasSevereIssues &&
+      (content is TreemapBreadcrumbs<K> || content is TreemapLegend<K>)) {
+    return null;
+  }
+  if (content is _TreemapSurroundingColumn<K>) {
+    final children = <Widget>[
+      for (final child in content.children)
+        ?resolveSurroundingContent(
+          child,
+          context,
+          visual,
+          sizing,
+          side: side,
+          sideExtent: sideExtent,
+        ),
+    ];
+    return children.isEmpty
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: content.spacing,
+            children: children,
+          );
+  }
+  if (content is! _TreemapHiddenContent<K>) {
+    return content?.build(context, visual);
+  }
+  if (side && sideExtent == null) {
+    throw FlutterError(
+      'Hidden-items side content needs an explicit side extent.',
+    );
+  }
+  if (!side && !sizing.isViewport && content.allocatedExtent == null) {
+    throw FlutterError(
+      'Hidden-items content in allocated sizing needs allocatedExtent '
+      'to prevent geometry-dependent layout loops.',
+    );
+  }
+  final hidden = visual.presentation.data.hasSevereIssues
+      ? TreemapHiddenItemsState<K>.empty()
+      : HiddenItemsScope.of<K>(context);
+  if (sizing.isViewport && !side && hidden.isEmpty) return null;
+  final child = hidden.isEmpty
+      ? const SizedBox.shrink()
+      : content.builder(context, hidden);
+  return !sizing.isViewport && !side
+      ? SizedBox(height: content.allocatedExtent, child: child)
+      : child;
+}
+
+final class _TreemapSurroundingColumn<K>
+    implements TreemapSurroundingContent<K> {
+  _TreemapSurroundingColumn({
+    required List<TreemapSurroundingContent<K>> children,
+    this.spacing = 0,
+  }) : assert(spacing >= 0 && spacing < double.infinity),
+       children = List.unmodifiable(children);
+  final List<TreemapSurroundingContent<K>> children;
+  final double spacing;
+  @override
+  Widget build(BuildContext context, TreemapVisualContext<K> visual) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: spacing,
+    children: [for (final child in children) child.build(context, visual)],
   );
 }

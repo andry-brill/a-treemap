@@ -1,85 +1,133 @@
-# any_treemap playground
+# Treemap examples
 
-Run `flutter run -d chrome` from this directory. The editor has a 360-pixel property panel on desktop and a Properties drawer below 900 pixels. The preview remains bounded and centered. Choose an example, select shared data, then edit individual settings. Search finds properties by label, key, or help text.
+Three focused domain demos plus the original Screenshot composition, all with
+deterministic data. Run `flutter pub get`
+and `flutter run -d chrome` in this directory.
 
-Inner spacing defaults to `0`, matching `TreemapLayoutConfig`. Presets inherit
-this value unless they explicitly override `layout.innerSpacing`.
+| Demo | What to explore | Source |
+| --- | --- | --- |
+| **Spending** | Four groups, twelve categories, and twenty-four expenses totaling $4,020. Choose visible levels, drill down, or switch amount/share labels. | [spending.dart](lib/showcase/spending.dart) |
+| **Sales** | Four regions and six product groups. Area represents revenue; color represents growth. Drill into a region, switch quarters, or change the color domain. | [sales.dart](lib/showcase/sales.dart) |
+| **Storage** | Six folders and 120 files with a long tail. Compare layouts, aggregate/hide small files, and place hidden-file text inside or outside the chart allocation. | [storage.dart](lib/showcase/storage.dart) |
+| **Screenshot** | The original blue/pink opacity groups: 16 leaves per group, small leaves aggregated into Other, paired legends and Level 1 / Level 2 breadcrumbs. | [screenshot.dart](lib/showcase/screenshot.dart) |
 
-Outer, level, label and surrounding padding each use one input. Enter whole
-numbers from 0 to 256: `5` applies to every side, `5,10` means horizontal 5 and
-vertical 10, and `1,2,3,4` means left, top, right and bottom. The slider changes
-all four sides together and is disabled for unequal values or invalid drafts.
-Equal sides display as one value after committing the edit. Text commits on
-Enter or blur; slider drags commit on release. Shared links retain the existing
-four side parameters and support fractional values supplied through URLs;
-new padding input uses whole numbers.
+![Monthly spending](web/example.png)
 
-## Shared links
+Controls sit on the right at desktop widths (1,000px+) and collapse beneath the
+chart on smaller screens. **Appearance** shares eight settings across all demos:
+Material/Cupertino, light/dark, chart outer padding (0), tile gap (8), corner radius
+(12), label padding (12), label size (14), and label visibility. These are example
+defaults, not changes to package defaults. A shared 24px card inset aligns the
+heading, chart, breadcrumbs and supporting text. Chart outer padding defaults
+to zero; the padding control adds optional space inside the plot.
 
-- `?example=appearance-auto-visible` loads a complete preset, including its dataset.
-- Changing a property removes `example` and writes every setting, including defaults and inactive values. Every custom URL includes `data=dataset-key`.
-- Choosing another example replaces all settings. Custom settings are not automatically matched back to a preset.
-- Values use readable enum names, `true`/`false`, ARGB hex, `auto` for automatic bounds, and `none` for other optional values. Palettes, ranges, exact maps, and rule rows use compact URI-encoded JSON.
-- A mixed URL applies an example first and explicit properties second, then becomes a complete custom URL. Missing fields use shared defaults. Unknown/invalid input produces a dismissible notice and is replaced with valid defaults; repeated parameters use their last value.
-- Browser Back/Forward restores committed edits. Typing and dragging preview valid values immediately, then commit once on Enter, blur, or drag completion. Copy link commits valid pending edits and leaves invalid drafts visibly invalid.
-- Chart focus, current selection, hover, and tooltips are temporary. Initial selection is a configured property, not a snapshot of current interaction. Example/data selection and history restoration reset chart interaction.
-- **Data → Single-child branches** chooses `preserve` (default) or `promote`, serialized as `data.singleChildPolicy`. Promote removes intermediate parents before preparation completes, retains child metadata and the root, and changes paths and depths. Changing this policy resets chart interaction. Try `?example=data-single-child-promotion`; `appearance-auto-saturation` also enables promotion.
+Every demo has an **Animation** switch in its settings, enabled by default.
+It uses the standard 300ms transition for navigation and geometry updates.
+Each demo remembers its own choice; links include `animate=false` when disabled
+(for example `?demo=screenshot&animate=false`). Toggling animation preserves
+navigation and selection. The reduced-motion check and system accessibility
+preferences still suppress motion even when the switch is on.
 
-URLs use ordinary query parameters on the current application path. For hosting under a prefix, build with `flutter build web --base-href /playground/` and serve that directory at `/playground/`. Keep the trailing slash. No server-side route rewriting is required when using the same application path with different query strings.
+**Checks** can apply empty, all-zero, invalid, or multiple-issue data to any demo,
+plus RTL, 150% text, reduced motion, and a 320px preview. Data checks copy the
+fixture and call the real `TreemapNormalizer.prepare`; the original stays
+unchanged. Friendly messages appear in the chart. Expand data issues in Checks
+for codes, keys, explanations, and corrections. Clear checks to restore the demo.
 
-## Adding coverage
+Spending starts with two visible levels (groups and categories). **Visible levels**
+can show one level, two levels, or the full three-level hierarchy. The limit starts
+at the current focus, so a one-level overview can drill into categories and then
+expenses. Tap a tile to explore/select; use breadcrumbs to return. Percentages
+always refer to the full monthly total. Shared links retain the choice, for
+example `?demo=spending&levels=one`.
 
-The shared implementation lives in `lib/playground`:
+Expanded parents use neutral backgrounds and outlines; their colored children
+remain visually separate, including when labels are disabled. Collapsed branches
+keep their data colors. This applies to the three domain demos and both themes.
+Screenshot deliberately uses transparent group containers and opacity-colored
+leaves. Its compact card omits dashboard headings and totals, retaining the same
+24px horizontal inset and zero default plot padding. The paired legends wrap at
+narrow widths without shrinking their text. All shared Appearance and Checks
+controls apply, including Material/Cupertino.
+Below 480px of chart width, groups stack vertically and the minimum tile size
+relaxes from 108×48 to 48×24 so the compact view still displays colored tiles.
+For the original roomier styling, open
+`?demo=screenshot&gap=16&radius=16&labelPadding=16`. Its 672px reference image is
+covered by [a dedicated golden](test/goldens/screenshot-original.png), alongside
+the shared-default Material/Cupertino, narrow and dark screenshots.
 
-- `config.dart` and `properties.dart` define immutable configuration, typed property descriptors, field validation, applicable controls, and wire values.
-- `datasets.dart` owns stable datasets, source constructors, generators, grouping, and color-input transformations. Source data is rebuilt only when data properties change.
-- `composition.dart` translates configuration into library objects and registered builders/strategies. `preview.dart` owns temporary chart interaction and the specialized preview modes. It keeps immutable chart output separate from the navigation controller.
-- `location.dart`, `store.dart`, and `router.dart` separate URL parsing, edit drafts/commits, and browser history. Browser canonicalization replaces the current entry; a completed edit pushes one entry.
-- `page.dart`, `property_editor.dart`, `structured_editor.dart`, and `inputs.dart` render the common editor. New properties need one descriptor and a corresponding composition binding.
+## Feature tree
 
-Presets stay grouped in `lib/scenarios/*.dart`. Each `ExamplePreset` supplies its existing stable ID, title, concise description, dataset key, and configuration overrides. It does not build an independent page. Update `FEATURES.md` exactly once for each preset. Registered custom implementations must be chosen through configuration so a customized URL remains reproducible without an example ID.
+Live coverage is identified by a demo or shared control. **Reference** entries
+link to APIs and focused tests instead of adding more demos.
 
-## Validation
+- **Data and states**
+  - Shared Checks: `TreemapData`, empty/all-zero states, severe/non-severe builders, multiple issues, recovery. [API](../lib/src/model.dart) · [tests](../test/data_issues_test.dart)
+  - Storage: `allItemsHidden` is a non-severe presentation issue. Use a 320px preview, Dice, Hide small items, minimum width 120 and minimum height 80 to show it; enlarge the preview or lower the minimums to recover. Breadcrumbs and hidden-item text remain available. [recovery tests](../test/all_items_hidden_test.dart) · [golden](test/goldens/storage-all-hidden.png)
+  - Reference: record construction, validation, normalization, single-child promotion. [model tests](../test/model_test.dart) · [promotion tests](../test/single_child_promotion_test.dart)
+- **Presentation and interaction**
+  - Spending: grouping, visible levels, drill-down/breadcrumbs, widget labels, amount/share formatting, centered labels, selection, contrast, tooltips, keyboard and semantics. [composition](lib/showcase/chart_parts.dart) · [demo tests](test/showcase_test.dart)
+  - Shared Appearance: spacing, padding, corners, typography, themes, native Material/Cupertino builders. [recipes](lib/recipes/README.md) · [recipe tests](test/presentation_recipes_test.dart)
+  - Reference: canvas/custom labels, custom tiles, centered content, automatic label reservations, parent headers, per-state styles. [layers](../lib/src/layers/widget_layers.dart) · [placement](../test/label_placement_test.dart) · [styles](../test/label_style_test.dart) · [centered text](../test/centered_text_layer_test.dart) · [centered widgets](../test/centered_widget_layer_test.dart) · [spacing](../test/title_value_spacing_test.dart)
+- **Colors and updates**
+  - Screenshot: direct opacity colors, matching paired gradient legends, transparent containers and group-colored aggregates. [composition](lib/showcase/screenshot.dart) · [goldens](test/showcase_golden_test.dart)
+  - Sales: continuous/banded growth, fixed/global/current-view domains, legends, stable-key period updates, animation. [scale API](../lib/src/appearance/color_scale.dart) · [domain tests](../test/automatic_color_widget_test.dart)
+  - Spending and Storage: stable category colors. Reference: exact/categorical/range/saturation/opacity scales and custom legends. [scale tests](../test/color_scale_test.dart) · [overlay tests](../test/overlays_test.dart)
+- **Layout and readability**
+  - Storage: all eight built-in strategies, supported axis options, sorting, minimum dimensions, show/aggregate/hide. [layout API](../lib/src/layout.dart) · [strategy tests](../test/configurable_layout_test.dart) · [node decisions](../test/node_strategy_test.dart)
+  - Sales and Storage: multilevel geometry, visible depth, drill-down. [depth tests](../test/visible_depth_layout_test.dart) · [navigation](../test/visible_depth_interaction_test.dart)
+  - Reference: origins, custom strategies/ordering, rule inheritance, branch/depth overrides, isolate execution. [layout tests](../test/layout_engine_test.dart) · [custom strategies](../test/configurable_layout_test.dart) · [geometry regressions](../test/layout_strategy_regression_test.dart)
+- **Composition**
+  - Sales and Storage: breadcrumbs and legends in unified surroundings. Storage: allocated space, square/fixed-height viewports, hidden files in surroundings or a separate controller-backed section. [sizing API](../lib/src/presentation/sizing.dart) · [sizing tests](../test/sizing_test.dart) · [hidden items](../test/hidden_items_test.dart)
+  - Reference: arbitrary surrounding slots, custom presentation layers, controlled selection and standalone views. [surroundings](../test/surrounding_grid_test.dart) · [contracts](../test/presentation_contract_test.dart) · [controller](../test/controller_test.dart)
+- **Environment and integration**
+  - Shared Checks: RTL, scaled text, reduced motion, narrow constraints. All demos: keyboard focus, activation and semantics. Domain demos also provide touch/mouse tooltips. [demo tests](test/showcase_test.dart)
+  - Reference: pointer policies, locale formatting, low-level geometry/presentation, design independence. [interaction](../test/interaction_test.dart) · [labels](../lib/src/appearance/label.dart) · [design](../test/design_independence_test.dart)
 
-Run `flutter analyze`, `flutter test`, and `flutter build web` here, plus package analysis/tests at the repository root. Tests cover all 71 presets, configuration/URL round trips, draft validation, browser route restoration, responsive/help UI, interaction/state ownership, and chart goldens. The existing example golden images moved into `test/goldens` without changing their baselines.
+## Links and state
 
-CI runs only on `windows-latest` with Flutter **3.47.3**. All package and example
-goldens use Flutter's standard pixel-exact comparator with **zero tolerance**;
-there are no per-platform or per-image allowances. Generate and review baselines
-on Windows with the same Flutter version. Inspect failure images before updating
-a baseline. Full playground snapshots retain their configured canvas/widget
-styles to cover contrast, opacity and state overrides.
+Share `?demo=screenshot`, `?demo=spending`, `?demo=sales&period=1`, or
+`?demo=storage&smallItems=hide&sizing=fixedHeight`. **Copy link** includes only
+non-default shared settings, checks, and active-demo options. Deployment paths
+are retained. Completed edits push browser history; sliders commit on release.
+Back/Forward restores settings and resets chart interaction.
 
-Prepared source data is retained by the data signature. Styling and layout edits
-reuse it; dataset or single-child-policy changes prepare a new immutable tree. The `data-prepared-tree`
-preset shares one tree between two independently interactive charts. Custom
-presentation controls use keyed chart actions, and external views consume the
-same immutable presentation published after the frame.
+Switching demos preserves shared settings, checks, and per-demo options for the
+current session, but resets navigation/selection. Appearance changes preserve
+interaction; Sales period changes preserve stable keys. Check changes reset
+interaction. **Reset all** restores every setting while keeping the active demo.
+Selection, hover and navigation are absent from shared links.
 
-Typography lives under Labels: `labels.titleSize/valueSize` set the base, and
-`labels.hover.titleSize/valueSize`, `labels.selected.titleSize/valueSize`, and
-`labels.focused.titleSize/valueSize` set rendering overrides. `labels.nodeStyle`
-selects a final per-node override. Previous `tiles.<state>.titleSize/valueSize`
-links show unknown-property notices; use the new keys. Automatic parent headers
-always use base typography, including when switching canvas/widget renderers.
+Old preset/full-schema URLs open Spending with a retirement notice. Invalid new
+values fall back safely with a notice. There is no hidden legacy playground.
+**View code** shows the actual bundled composition and selectable helper files,
+not generated code for the current configuration.
 
-Every custom `TreemapLabelLayer` implements `resolveParentHeaderHeight(context)`
-directly. `ConfiguredWidgetLabels` delegates to its configured widget label layer
-before geometry is computed; custom layers without reserved headers return
-`null`. `layout-parent-headers` demonstrates this sizing contract across canvas
-and widget renderers, including text scaling and independent parent visibility.
+## Sizing and hidden files
 
-`appearance-shared-tile-labels` demonstrates shared background contrast across
-canvas, widget and composite tile renderers. `appearance-label-fallback` uses
-invisible tiles declaring a white background source while painting nothing
-(the existing scenario URL is retained). Canvas labels receive only label
-configuration; all background sources belong to tile layers, including invisible
-ones. Every custom `TreemapTileLayer` implements its nullable `appearance` getter
-directly; wrappers can forward their delegate's source. Composite layers name
-their source explicitly. Return `null` only when no shared background is needed.
+Spending and Sales use a 420px plot, with headers/surroundings adding height.
+Storage defaults to a 420px allocated chart: breadcrumbs and a stable 64px
+hidden-files region leave the rest for tiles. That region scrolls for long text.
+Square/fixed-height viewport modes place surroundings outside the plot and grow
+naturally. The separate hidden-files section uses `TreemapHiddenItems` with the
+same controller. The page scrolls naturally.
 
-## Presentation recipes
+## Verification
 
-The three `appearance-*-recipe` scenarios select **Preview → Presentation recipe**. Switch between Material, Cupertino and custom widgets, compare bar/discrete legends, drill into a category and return through the breadcrumbs. Theme, RTL, text scale and reduced-motion controls remain available. Recipe-owned builder controls are disabled until you select `controls`.
+Run `flutter analyze`, `flutter test`, and `flutter build web` here; also analyze
+and test the package from the root. [Coverage notes](test/README.md) map retired
+catalog tests to retained API tests and new demo tests.
 
-[Copy-and-use instructions and source](lib/recipes/README.md) show how to use these builders outside the playground. The example depends on `material_ui` and `cupertino_ui`; the production library does not. Recipes read the current theme during building, and their source has no dependency on playground configuration classes.
+[Goldens](test/showcase_golden_test.dart) cover all demos in both designs at wide
+and narrow widths, dark themes, issues, selection, navigation and hidden files.
+[UI tests](test/showcase_test.dart) cover the app shell and settings.
+
+```console
+flutter test test/showcase_golden_test.dart --update-goldens
+flutter test test/showcase_golden_test.dart
+```
+
+Inspect images before accepting them. `test/goldens/spending-material.png` is
+also published as `web/example.png` for the package README. Tests load the same
+bundled [Inter font](https://github.com/google/fonts/tree/main/ofl/inter) as the
+app, under its [SIL Open Font License](assets/fonts/OFL.txt).

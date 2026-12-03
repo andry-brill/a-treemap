@@ -54,7 +54,7 @@ Widget _chart(
     width: size.width,
     height: size.height,
     child: TreemapChart<String>(
-      tree: tree ?? _singleTree,
+      data: TreemapData.fromTree(tree ?? _singleTree),
       tiles: layer,
       layout: layout,
       controller: controller,
@@ -360,7 +360,7 @@ void main() {
       layout: const TreemapLayoutConfig(
         policy: TreemapLayoutPolicy(
           rootRule: TreemapLayoutRule(
-            algorithm: TreemapLayoutAlgorithm.dice,
+            strategy: TreemapLayoutStrategy<String>.dice(),
             sort: TreemapSortPolicy.sourceOrder,
           ),
         ),
@@ -476,9 +476,10 @@ void main() {
           TreemapNode(
             key: 'branch',
             children: [
-              TreemapNode(key: 'large', weight: 98),
-              TreemapNode(key: 'tiny-a', weight: 1),
-              TreemapNode(key: 'tiny-b', weight: 1),
+              TreemapNode(key: 'large', weight: 70),
+              TreemapNode(key: 'medium', weight: 20),
+              TreemapNode(key: 'tiny-a', weight: 5),
+              TreemapNode(key: 'tiny-b', weight: 5),
             ],
           ),
         ],
@@ -503,7 +504,7 @@ void main() {
         layout: const TreemapLayoutConfig(
           minimumWidth: 40,
           minimumHeight: 30,
-          minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+          nodeStrategy: TreemapNodeStrategy<String>.readable(),
         ),
       ),
     );

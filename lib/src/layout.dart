@@ -6,35 +6,10 @@ import 'geometry.dart';
 import 'model.dart';
 
 part 'layout/layout_request.dart';
+part 'layout/node_strategy.dart';
+part 'layout/layout_strategy.dart';
 
 const _unspecifiedVisibleDepth = Object();
-
-/// Built-in algorithms for partitioning sibling weights into rectangles.
-enum TreemapLayoutAlgorithm {
-  /// Groups nodes into rows chosen to keep rectangles close to square.
-  squarified,
-
-  /// Preserves previous squarified topology when geometry is updated.
-  resquarified,
-
-  /// Divides available height into horizontal slices.
-  slice,
-
-  /// Divides available width into vertical slices.
-  dice,
-
-  /// Alternates between [slice] and [dice] at successive tree depths.
-  alternatingSliceDice,
-
-  /// Builds ordered strips while optimizing their aspect ratios.
-  strip,
-
-  /// Recursively splits siblings into groups with balanced total weight.
-  binaryByWeight,
-
-  /// Recursively splits siblings into groups with balanced item counts.
-  binaryByCount,
-}
 
 /// Determines the sibling order supplied to a layout algorithm.
 enum TreemapSortPolicy {
@@ -66,44 +41,6 @@ enum TreemapLayoutDirection {
   bottomRight,
 }
 
-/// Selects the preferred first/primary flow axis for strategies that support it.
-///
-/// Binary strategies continue splitting the longer side to preserve aspect
-/// ratio and use this preference when width and height are equal. A square
-/// viewport therefore makes the difference between both values explicit.
-enum TreemapAxisOrder {
-  /// Prefers horizontal flow when the strategy has an axis choice.
-  horizontalFirst,
-
-  /// Prefers vertical flow when the strategy has an axis choice.
-  verticalFirst,
-}
-
-/// Determines how nodes below configured minimum dimensions are represented.
-enum TreemapMinimumNodePolicy {
-  /// Keeps every node regardless of its resulting dimensions.
-  show,
-
-  /// Removes nodes whose rectangles are below a configured minimum.
-  hide,
-
-  /// Combines undersized siblings and grows the aggregate until all tiles fit.
-  aggregate,
-}
-
-/// Handles minimums that cannot be met by further grouping or aggregate reveal.
-enum TreemapInsufficientSpacePolicy {
-  /// Keeps the result selected by [TreemapMinimumNodePolicy]. When revealing
-  /// would recreate an equivalent aggregate, exposes its source tiles instead.
-  show,
-
-  /// Removes all undersized nodes from the affected sibling set.
-  hide,
-
-  /// Throws a [TreemapLayoutException].
-  error,
-}
-
 typedef TreemapNodeComparator<K> = int Function(
   TreemapNode<K> a,
   TreemapNode<K> b,
@@ -116,31 +53,25 @@ typedef TreemapLayoutRuleResolver<K> = TreemapLayoutRule<K>? Function(
 /// Describes optional layout choices that can inherit from another rule.
 final class TreemapLayoutRule<K> {
   const TreemapLayoutRule({
-    this.algorithm,
     this.sort,
     this.comparator,
     this.direction,
-    this.axisOrder,
     this.strategy,
   });
 
-  final TreemapLayoutAlgorithm? algorithm;
   final TreemapSortPolicy? sort;
   final TreemapNodeComparator<K>? comparator;
   final TreemapLayoutDirection? direction;
-  final TreemapAxisOrder? axisOrder;
-  final ITreemapLayoutStrategy<K>? strategy;
+  final TreemapLayoutStrategy<K>? strategy;
 
   TreemapResolvedLayoutRule<K> resolve([
     TreemapResolvedLayoutRule<K>? fallback,
   ]) {
     final base = fallback ?? TreemapResolvedLayoutRule<K>.defaults();
     return TreemapResolvedLayoutRule<K>(
-      algorithm: algorithm ?? base.algorithm,
       sort: sort ?? base.sort,
       comparator: comparator ?? base.comparator,
       direction: direction ?? base.direction,
-      axisOrder: axisOrder ?? base.axisOrder,
       strategy: strategy ?? base.strategy,
     );
   }
@@ -148,41 +79,33 @@ final class TreemapLayoutRule<K> {
   @override
   bool operator ==(Object other) =>
       other is TreemapLayoutRule<K> &&
-      algorithm == other.algorithm &&
       sort == other.sort &&
       identical(comparator, other.comparator) &&
       direction == other.direction &&
-      axisOrder == other.axisOrder &&
-      identical(strategy, other.strategy);
+      strategy == other.strategy;
   @override
-  int get hashCode =>
-      Object.hash(algorithm, sort, comparator, direction, axisOrder, strategy);
+  int get hashCode => Object.hash(sort, comparator, direction, strategy);
 }
 
 /// Contains the complete, non-null layout choices used by the engine.
 final class TreemapResolvedLayoutRule<K> {
   const TreemapResolvedLayoutRule({
-    required this.algorithm,
     required this.sort,
     required this.direction,
-    required this.axisOrder,
     this.comparator,
-    this.strategy,
+    required this.strategy,
   });
 
   factory TreemapResolvedLayoutRule.defaults() => TreemapResolvedLayoutRule<K>(
-    algorithm: TreemapLayoutAlgorithm.squarified,
+    strategy: TreemapLayoutStrategy<K>.squarified(),
     sort: TreemapSortPolicy.descending,
     direction: TreemapLayoutDirection.topLeft,
-    axisOrder: TreemapAxisOrder.horizontalFirst,
   );
 
-  final TreemapLayoutAlgorithm algorithm;
   final TreemapSortPolicy sort;
   final TreemapNodeComparator<K>? comparator;
   final TreemapLayoutDirection direction;
-  final TreemapAxisOrder axisOrder;
-  final ITreemapLayoutStrategy<K>? strategy;
+  final TreemapLayoutStrategy<K> strategy;
 }
 
 /// Supplies branch-specific state to a layout-rule resolver.
@@ -268,8 +191,7 @@ final class TreemapLayoutConfig<K> {
     this.minimumWidth = 0,
     this.minimumHeight = 0,
     this.minimumArea = 0,
-    this.minimumNodePolicy = TreemapMinimumNodePolicy.show,
-    this.insufficientSpacePolicy = TreemapInsufficientSpacePolicy.show,
+    this._nodeStrategy,
   });
 
   final TreemapLayoutPolicy<K>? _policy;
@@ -289,16 +211,16 @@ final class TreemapLayoutConfig<K> {
 
   /// Global minimum visible width and height for a node.
   ///
-  /// These thresholds are evaluated when [minimumNodePolicy] is
-  /// [TreemapMinimumNodePolicy.hide] or [TreemapMinimumNodePolicy.aggregate].
-  /// Aggregation rechecks final dimensions after spacing and each grouping.
-  /// Unsatisfiable minimums fall back to [insufficientSpacePolicy], including
-  /// reveals that would otherwise recreate the same aggregate membership.
+  /// Built-in strategies evaluate final dimensions after spacing. Custom
+  /// strategies can inspect these thresholds through their context.
   final double minimumWidth;
   final double minimumHeight;
   final double minimumArea;
-  final TreemapMinimumNodePolicy minimumNodePolicy;
-  final TreemapInsufficientSpacePolicy insufficientSpacePolicy;
+  final TreemapNodeStrategy<K>? _nodeStrategy;
+
+  /// Decides which siblings are individual, aggregated, or hidden.
+  TreemapNodeStrategy<K> get nodeStrategy =>
+      _nodeStrategy ?? TreemapNodeStrategy<K>.showAll();
 
   /// Copies this configuration, preserving omitted values.
   ///
@@ -313,8 +235,7 @@ final class TreemapLayoutConfig<K> {
     double? minimumWidth,
     double? minimumHeight,
     double? minimumArea,
-    TreemapMinimumNodePolicy? minimumNodePolicy,
-    TreemapInsufficientSpacePolicy? insufficientSpacePolicy,
+    TreemapNodeStrategy<K>? nodeStrategy,
   }) {
     return TreemapLayoutConfig<K>(
       policy: policy ?? this.policy,
@@ -327,9 +248,7 @@ final class TreemapLayoutConfig<K> {
       minimumWidth: minimumWidth ?? this.minimumWidth,
       minimumHeight: minimumHeight ?? this.minimumHeight,
       minimumArea: minimumArea ?? this.minimumArea,
-      minimumNodePolicy: minimumNodePolicy ?? this.minimumNodePolicy,
-      insufficientSpacePolicy:
-          insufficientSpacePolicy ?? this.insufficientSpacePolicy,
+      nodeStrategy: nodeStrategy ?? this.nodeStrategy,
     );
   }
 
@@ -373,8 +292,7 @@ final class TreemapLayoutConfig<K> {
       minimumWidth == other.minimumWidth &&
       minimumHeight == other.minimumHeight &&
       minimumArea == other.minimumArea &&
-      minimumNodePolicy == other.minimumNodePolicy &&
-      insufficientSpacePolicy == other.insufficientSpacePolicy;
+      nodeStrategy == other.nodeStrategy;
   @override
   int get hashCode => Object.hash(
     policy,
@@ -385,8 +303,7 @@ final class TreemapLayoutConfig<K> {
     minimumWidth,
     minimumHeight,
     minimumArea,
-    minimumNodePolicy,
-    insufficientSpacePolicy,
+    nodeStrategy,
   );
 
   @override
@@ -394,7 +311,7 @@ final class TreemapLayoutConfig<K> {
       'TreemapLayoutConfig(spacing: $innerSpacing, padding: $outerPadding, '
       'maxVisibleDepth: $maxVisibleDepth, '
       'minimum: ${minimumWidth}x$minimumHeight/$minimumArea, '
-      'policy: ${minimumNodePolicy.name})';
+      'nodeStrategy: $nodeStrategy)';
 }
 
 /// Reports invalid layout configuration or geometry that cannot be resolved.
@@ -439,24 +356,20 @@ final class TreemapLayoutItem<K> {
   final int sourceIndex;
 }
 
-/// Provides immutable sibling data and bounds to a custom layout strategy.
+/// Immutable sibling input shared by built-in and custom layout strategies.
+/// Previous geometry is the committed target, never another tentative preview.
 final class TreemapStrategyInput<K> {
   TreemapStrategyInput({
     required Iterable<TreemapLayoutItem<K>> items,
     required this.bounds,
     required this.childDepth,
-    required this.axisOrder,
+    this.previous,
   }) : items = List.unmodifiable(items);
 
   final List<TreemapLayoutItem<K>> items;
   final TreemapBounds bounds;
   final int childDepth;
-  final TreemapAxisOrder axisOrder;
-}
-
-/// Contract for laying out one level of sibling items within fixed bounds.
-abstract interface class ITreemapLayoutStrategy<K> {
-  Map<TreemapKey<K>, TreemapBounds> layout(TreemapStrategyInput<K> input);
+  final TreemapGeometrySnapshot<K>? previous;
 }
 
 /// Converts validated hierarchical data into an immutable geometry snapshot.
@@ -499,20 +412,10 @@ final class TreemapLayoutEngine<K> {
         'Viewport coordinates and dimensions must be finite and non-negative.',
       );
     }
-    final root = tree.root;
     final resolvedFocus = _resolveFocus(tree, focus);
     final contentBounds = viewport.inset(effectiveConfig.outerPadding);
-    if (contentBounds.isEmpty || tree.totals[root.key] == 0) {
-      return TreemapGeometrySnapshot<K>(
-        viewport: viewport,
-        nodes: const [],
-        path: resolvedFocus.path,
-        focusKey: resolvedFocus.key,
-        revision: ++_revision,
-      );
-    }
-
     final nodes = <TreemapGeometryNode<K>>[];
+    final hidden = <TreemapHiddenItem<K>>[];
     final defaultRule = effectiveConfig.policy.rootRule.resolve();
     final stack = <_LayoutWork<K>>[
       _LayoutWork(
@@ -527,7 +430,7 @@ final class TreemapLayoutEngine<K> {
 
     while (stack.isNotEmpty) {
       final work = stack.removeLast();
-      if (work.children.isEmpty || work.bounds.isEmpty) continue;
+      if (work.children.isEmpty) continue;
       final context = TreemapLayoutContext<K>(
         parent: work.parent,
         children: work.children,
@@ -547,9 +450,28 @@ final class TreemapLayoutEngine<K> {
         totals: tree.totals,
         previous: previous,
         parentGeometryKey: work.parentGeometryKey,
+        focusKey: resolvedFocus.key,
         isAggregateFocus:
             work.parentGeometryKey == null && resolvedFocus.key.isAggregate,
       );
+
+      for (final node in partition.hidden) {
+        hidden.add(
+          TreemapHiddenItem(
+            node: node,
+            weight: tree.totals[node.key]!,
+            path: tree
+                .pathTo(node.key)
+                .map(
+                  (ancestor) => TreemapPathEntry(
+                    key: TreemapKey.source(ancestor.key),
+                    label: ancestor.label,
+                    depth: tree.depths[ancestor.key]!,
+                  ),
+                ),
+          ),
+        );
+      }
 
       final visibleDepth = work.childDepth - resolvedFocus.childDepth + 1;
       final canExpand =
@@ -616,9 +538,17 @@ final class TreemapLayoutEngine<K> {
       }
     }
 
+    // Normalize reporting order independently of geometry sorting.
+    final sourceOrder = {
+      for (final entry in tree.nodes.keys.indexed) entry.$2: entry.$1,
+    };
+    hidden.sort(
+      (a, b) => sourceOrder[a.node.key]!.compareTo(sourceOrder[b.node.key]!),
+    );
     final snapshot = TreemapGeometrySnapshot<K>(
       viewport: viewport,
       nodes: nodes,
+      hiddenItems: hidden,
       path: resolvedFocus.path,
       focusKey: resolvedFocus.key,
       revision: ++_revision,
@@ -664,10 +594,12 @@ final class TreemapLayoutEngine<K> {
           : focus.path;
       return _ResolvedFocus(
         key: focus.key,
-        parent: TreemapNode<K>(
-          key: tree.root.key,
-          children: focus.aggregateMembers,
-        ),
+        // The generated focus contains a subset of source siblings. Preserve
+        // their real parent so parent-key rules and strategy callbacks keep
+        // the same branch context when opening Other.
+        parent:
+            tree.nodes[tree.parents[focus.aggregateMembers.first.key]] ??
+            tree.root,
         children: focus.aggregateMembers,
         childDepth: path.last.depth + 1,
         path: path,
@@ -708,183 +640,186 @@ final class TreemapLayoutEngine<K> {
     required TreemapGeometrySnapshot<K>? previous,
     required TreemapKey<K>? parentGeometryKey,
     required bool isAggregateFocus,
+    required TreemapKey<K> focusKey,
   }) {
-    var items = <TreemapLayoutItem<K>>[
+    var sources = _sort([
       for (final entry in children.indexed)
-        TreemapLayoutItem(
+        TreemapLayoutItem<K>(
           key: TreemapKey.source(entry.$2.key),
           node: entry.$2,
           weight: totals[entry.$2.key] ?? entry.$2.weight,
           sourceIndex: entry.$1,
         ),
-    ];
-    items = _sort(items, rule, previous);
-    var raw = <TreemapKey<K>, TreemapBounds>{};
-    Map<TreemapKey<K>, TreemapBounds> layoutItems() {
-      raw = _layoutItems(items, bounds, depth, rule);
-      return {
-        for (final entry in raw.entries)
-          entry.key: _applySpacing(
-            entry.value,
-            bounds,
-            config.innerSpacing,
-          ).clampTo(bounds),
-      };
-    }
-
-    var adjusted = layoutItems();
-    final aggregates = <TreemapKey<K>, List<TreemapNode<K>>>{};
-    bool isSmall(TreemapLayoutItem<K> item) {
-      if (config.minimumNodePolicy == TreemapMinimumNodePolicy.hide) {
-        // Keep the existing hide policy's pre-spacing, single-pass culling.
-        final rect = raw[item.key] ?? TreemapBounds.zero();
-        return rect.width < config.minimumWidth ||
-            rect.height < config.minimumHeight ||
-            rect.area < config.minimumArea;
+    ], rule);
+    final strategy = rule.strategy;
+    if (strategy is TreemapLayoutOrdering<K>) {
+      final ordered = (strategy as TreemapLayoutOrdering<K>).orderItems(
+        TreemapStrategyInput<K>(
+          items: sources,
+          bounds: bounds,
+          childDepth: depth,
+          previous: previous,
+        ),
+      );
+      final originals = {for (final item in sources) item.key: item};
+      if (ordered.length != sources.length ||
+          ordered.map((item) => item.key).toSet().length != sources.length ||
+          ordered.any((item) => !identical(originals[item.key], item))) {
+        throw const TreemapLayoutException(
+          'Layout ordering must return a permutation of the original item instances.',
+        );
       }
-      final rect = adjusted[item.key] ?? TreemapBounds.zero();
-      // Allow only rounding noise at a minimum-size boundary.
-      const tolerance = 1e-9;
-      return rect.width + tolerance < config.minimumWidth ||
-          rect.height + tolerance < config.minimumHeight ||
-          rect.area + tolerance < config.minimumArea;
+      sources = List.of(ordered);
     }
-
-    if (config.minimumNodePolicy != TreemapMinimumNodePolicy.show &&
-        (config.minimumWidth > 0 ||
-            config.minimumHeight > 0 ||
-            config.minimumArea > 0)) {
-      final sources = List<TreemapLayoutItem<K>>.of(items);
-      final sourceBounds = adjusted;
-      final groupedKeys = <TreemapKey<K>>{};
-      var revealingSources = false;
-      while (items.isNotEmpty) {
-        final small = items.where(isSmall).toList();
-        if (small.isEmpty) break;
-
-        final hide =
-            config.minimumNodePolicy == TreemapMinimumNodePolicy.hide ||
-            revealingSources;
-        // Preserve the existing single-source behavior for the hide policy.
-        if (config.minimumNodePolicy == TreemapMinimumNodePolicy.hide &&
-            sources.length == 1) {
-          break;
-        }
-        if ((hide && small.length == items.length || items.length == 1) &&
-            config.insufficientSpacePolicy ==
-                TreemapInsufficientSpacePolicy.error) {
+    final cache = <String, TreemapNodePreview<K>>{};
+    TreemapNodePreview<K> preview(
+      Map<TreemapKey<K>, TreemapNodeDisposition> decisions,
+    ) {
+      if (decisions.length != sources.length ||
+          sources.any((item) => !decisions.containsKey(item.key))) {
+        throw const TreemapLayoutException(
+          'Node decisions must cover exactly the source siblings.',
+        );
+      }
+      final signature = sources
+          .map((item) => decisions[item.key]!.index)
+          .join();
+      return cache.putIfAbsent(signature, () {
+        final grouped = sources
+            .where(
+              (item) => decisions[item.key] == TreemapNodeDisposition.aggregate,
+            )
+            .toList();
+        if (grouped.length == 1) {
           throw const TreemapLayoutException(
-            'The viewport cannot satisfy the configured minimum node size.',
+            'An aggregate requires at least two source siblings.',
           );
         }
-        if (hide ||
-            (items.length == 1 &&
-                config.insufficientSpacePolicy ==
-                    TreemapInsufficientSpacePolicy.hide)) {
-          final smallKeys = small.map((item) => item.key).toSet();
-          items = items.where((item) => !smallKeys.contains(item.key)).toList();
-          aggregates.removeWhere((key, _) => smallKeys.contains(key));
-        } else if (items.length == 1) {
-          // No further grouping can help; `show` keeps the undersized result.
-          break;
-        } else {
-          final previousCount = groupedKeys.length;
-          groupedKeys.addAll(
-            small.where((item) => item.node != null).map((item) => item.key),
-          );
-          if (groupedKeys.length == previousCount) {
-            // Only Other failed. Grow it by the smallest remaining source,
-            // with source order breaking weight ties independently of sorting.
-            final remaining = items.where((item) => item.node != null);
-            final next = remaining.reduce((a, b) {
-              final comparison = a.weight.compareTo(b.weight);
-              return comparison < 0 ||
-                      (comparison == 0 && a.sourceIndex < b.sourceIndex)
-                  ? a
-                  : b;
-            });
-            groupedKeys.add(next.key);
-          }
-
-          if (isAggregateFocus && groupedKeys.length == sources.length) {
-            // Revealing must expose sources or a strict subset of the focus,
-            // never another Other with exactly the same source membership.
-            items = sources;
-            adjusted = sourceBounds;
-            aggregates.clear();
-            switch (config.insufficientSpacePolicy) {
-              case TreemapInsufficientSpacePolicy.show:
-                return _PartitionResult(items, adjusted, aggregates);
-              case TreemapInsufficientSpacePolicy.error:
-                throw const TreemapLayoutException(
-                  'The viewport cannot reveal aggregate members at the '
-                  'configured minimum node size.',
-                );
-              case TreemapInsufficientSpacePolicy.hide:
-                revealingSources = true;
-                continue;
-            }
-          }
-
-          // Rebuild from original sources in their initial layout order. This
-          // preserves complete, flat membership and stable aggregate identity.
-          final grouped = sources
-              .where((item) => groupedKeys.contains(item.key))
-              .toList();
-          final members = grouped
-              .map((item) => item.node!)
-              .toList(growable: false);
-          final signature = Object.hashAll(
-            members.map((node) => Object.hash(node.key, totals[node.key])),
-          );
-          final aggregateKey = TreemapKey<K>.aggregate(
+        final items = sources
+            .where((item) => decisions[item.key] == TreemapNodeDisposition.show)
+            .toList();
+        final aggregates = <TreemapKey<K>, List<TreemapNode<K>>>{};
+        if (grouped.isNotEmpty) {
+          // Membership identity is independent of placement order.
+          grouped.sort((a, b) => a.sourceIndex.compareTo(b.sourceIndex));
+          final members = grouped.map((item) => item.node!).toList();
+          final key = TreemapKey<K>.aggregate(
             aggregateParent: parentGeometryKey ?? TreemapKey.source(parent.key),
-            aggregateSignature: signature,
+            aggregateSignature: Object.hashAll(
+              members.map((node) => Object.hash(node.key, totals[node.key])),
+            ),
           );
-          final aggregate = TreemapLayoutItem<K>(
-            key: aggregateKey,
-            weight: grouped.fold(0, (sum, item) => sum + item.weight),
-            sourceIndex: grouped.first.sourceIndex,
+          items.add(
+            TreemapLayoutItem<K>(
+              key: key,
+              weight: grouped.fold<double>(0, (sum, item) => sum + item.weight),
+              sourceIndex: grouped.first.sourceIndex,
+            ),
           );
-          items = [
-            ...sources.where((item) => !groupedKeys.contains(item.key)),
-            aggregate,
-          ];
-          aggregates
-            ..clear()
-            ..[aggregateKey] = members;
+          aggregates[key] = members;
         }
-        // Each pass absorbs at least one new source or removes an item, so even
-        // impossible constraints and custom strategies terminate.
-        adjusted = layoutItems();
-        if (config.minimumNodePolicy == TreemapMinimumNodePolicy.hide) break;
-      }
+        final raw = bounds.isEmpty
+            ? {
+                for (final item in items)
+                  item.key: TreemapBounds.fromLTWH(
+                    bounds.left,
+                    bounds.top,
+                    0,
+                    0,
+                  ),
+              }
+            : _layoutItems(items, bounds, depth, rule, previous);
+        if (raw.length != items.length ||
+            items.any((item) => !raw.containsKey(item.key))) {
+          throw const TreemapLayoutException(
+            'A layout strategy must return exactly the candidate keys.',
+          );
+        }
+        // Validate before clamping so invalid custom geometry is not concealed.
+        List<TreemapGeometryNode<K>> geometry(
+          Map<TreemapKey<K>, TreemapBounds> rectangles,
+        ) => [
+          for (final item in items)
+            TreemapGeometryNode<K>(
+              key: item.key,
+              node: item.node,
+              bounds: rectangles[item.key]!,
+              weight: item.weight,
+              depth: depth,
+              kind: item.node == null
+                  ? TreemapGeometryKind.aggregate
+                  : TreemapGeometryKind.source,
+              label: item.node?.label,
+              parentKey: null,
+              opacity: rectangles[item.key]!.isEmpty ? 0 : 1,
+              aggregateMembers: aggregates[item.key] ?? const [],
+            ),
+        ];
+        if (rule.strategy is! _BuiltinLayout<K>) {
+          final issues = TreemapGeometryDiagnostics.validate(
+            TreemapGeometrySnapshot<K>(
+              viewport: bounds,
+              nodes: geometry(raw),
+              path: const [],
+              focusKey: null,
+            ),
+          );
+          if (issues.isNotEmpty) {
+            throw TreemapLayoutException(
+              'Generated invalid preview geometry: ${issues.first.message}',
+            );
+          }
+        }
+        final adjusted = {
+          for (final entry in raw.entries)
+            entry.key: _applySpacing(
+              entry.value,
+              bounds,
+              config.innerSpacing,
+            ).clampTo(bounds),
+        };
+        final hidden = sources
+            .where((item) => decisions[item.key] == TreemapNodeDisposition.hide)
+            .map((item) => item.node!)
+            .toList();
+        return TreemapNodePreview<K>._(
+          geometry(adjusted),
+          !(isAggregateFocus && grouped.length == sources.length),
+          _PartitionResult(items, adjusted, aggregates, hidden),
+        );
+      });
     }
 
-    return _PartitionResult(items, adjusted, aggregates);
+    if (config.nodeStrategy is _ShowAllNodes<K> &&
+        (bounds.isEmpty || sources.every((item) => item.weight <= 0))) {
+      return _PartitionResult(const [], const {}, const {}, const []);
+    }
+    final context = TreemapNodeStrategyContext<K>._(
+      items: sources,
+      bounds: bounds,
+      parent: parent,
+      childDepth: depth,
+      focusKey: focusKey,
+      minimumWidth: config.minimumWidth,
+      minimumHeight: config.minimumHeight,
+      minimumArea: config.minimumArea,
+      proportional: rule.strategy is TreemapProportionalLayoutStrategy<K>,
+      preview: preview,
+    );
+    final result = preview(config.nodeStrategy.resolve(context));
+    if (!result.makesNavigationProgress) {
+      throw const TreemapLayoutException(
+        'A revealed aggregate cannot recreate its complete membership.',
+      );
+    }
+    return result._partition;
   }
 
   List<TreemapLayoutItem<K>> _sort(
     List<TreemapLayoutItem<K>> source,
     TreemapResolvedLayoutRule<K> rule,
-    TreemapGeometrySnapshot<K>? previous,
   ) {
     final result = List<TreemapLayoutItem<K>>.of(source);
-    if (rule.algorithm == TreemapLayoutAlgorithm.resquarified &&
-        previous != null) {
-      result.sort((a, b) {
-        final ar = previous.index[a.key]?.bounds;
-        final br = previous.index[b.key]?.bounds;
-        if (ar == null && br == null) {
-          return a.sourceIndex.compareTo(b.sourceIndex);
-        }
-        if (ar == null) return 1;
-        if (br == null) return -1;
-        final row = ar.top.compareTo(br.top);
-        return row != 0 ? row : ar.left.compareTo(br.left);
-      });
-      return result;
-    }
     int compare(TreemapLayoutItem<K> a, TreemapLayoutItem<K> b) {
       var value = switch (rule.sort) {
         TreemapSortPolicy.sourceOrder => a.sourceIndex.compareTo(b.sourceIndex),
@@ -910,277 +845,21 @@ final class TreemapLayoutEngine<K> {
     TreemapBounds bounds,
     int depth,
     TreemapResolvedLayoutRule<K> rule,
+    TreemapGeometrySnapshot<K>? previous,
   ) {
     if (items.isEmpty) return const {};
-    final custom = rule.strategy;
-    var output = custom?.layout(
-      TreemapStrategyInput(
+    final output = rule.strategy.layout(
+      TreemapStrategyInput<K>(
         items: items,
         bounds: bounds,
         childDepth: depth,
-        axisOrder: rule.axisOrder,
+        previous: previous,
       ),
     );
-    output ??= switch (rule.algorithm) {
-      TreemapLayoutAlgorithm.slice => _stack(items, bounds, vertical: true),
-      TreemapLayoutAlgorithm.dice => _stack(items, bounds, vertical: false),
-      TreemapLayoutAlgorithm.alternatingSliceDice => _stack(
-        items,
-        bounds,
-        vertical:
-            (depth.isEven) ==
-            (rule.axisOrder == TreemapAxisOrder.horizontalFirst),
-      ),
-      TreemapLayoutAlgorithm.strip => _squarify(
-        items,
-        bounds,
-        fixedHorizontal: rule.axisOrder == TreemapAxisOrder.horizontalFirst,
-      ),
-      TreemapLayoutAlgorithm.binaryByWeight => _binary(
-        items,
-        bounds,
-        byCount: false,
-        axisOrder: rule.axisOrder,
-      ),
-      TreemapLayoutAlgorithm.binaryByCount => _binary(
-        items,
-        bounds,
-        byCount: true,
-        axisOrder: rule.axisOrder,
-      ),
-      TreemapLayoutAlgorithm.squarified ||
-      TreemapLayoutAlgorithm.resquarified => _squarify(items, bounds),
-    };
     return {
       for (final entry in output.entries)
         entry.key: _mirror(entry.value, bounds, rule.direction),
     };
-  }
-
-  Map<TreemapKey<K>, TreemapBounds> _stack(
-    List<TreemapLayoutItem<K>> items,
-    TreemapBounds bounds, {
-    required bool vertical,
-  }) {
-    final total = items.fold<double>(0, (sum, item) => sum + item.weight);
-    final result = <TreemapKey<K>, TreemapBounds>{};
-    var cursor = vertical ? bounds.top : bounds.left;
-    for (final entry in items.indexed) {
-      final item = entry.$2;
-      final isLast = entry.$1 == items.length - 1;
-      final extent = total <= 0
-          ? 0
-          : (vertical ? bounds.height : bounds.width) * item.weight / total;
-      if (vertical) {
-        final bottom = isLast ? bounds.bottom : cursor + extent;
-        result[item.key] = TreemapBounds.fromLTWH(
-          bounds.left,
-          cursor,
-          bounds.width,
-          math.max(0, bottom - cursor),
-        );
-        cursor = bottom;
-      } else {
-        final right = isLast ? bounds.right : cursor + extent;
-        result[item.key] = TreemapBounds.fromLTWH(
-          cursor,
-          bounds.top,
-          math.max(0, right - cursor),
-          bounds.height,
-        );
-        cursor = right;
-      }
-    }
-    return result;
-  }
-
-  Map<TreemapKey<K>, TreemapBounds> _squarify(
-    List<TreemapLayoutItem<K>> items,
-    TreemapBounds bounds, {
-    bool? fixedHorizontal,
-  }) {
-    final result = <TreemapKey<K>, TreemapBounds>{};
-    final positive = items.where((item) => item.weight > 0).toList();
-    for (final item in items.where((item) => item.weight <= 0)) {
-      result[item.key] = TreemapBounds.fromLTWH(
-        bounds.right,
-        bounds.bottom,
-        0,
-        0,
-      );
-    }
-    if (positive.isEmpty || bounds.isEmpty) return result;
-    final total = positive.fold<double>(0, (sum, item) => sum + item.weight);
-    final scale = bounds.area / total;
-    var remaining = bounds;
-    var index = 0;
-    while (index < positive.length && !remaining.isEmpty) {
-      final horizontal = fixedHorizontal ?? remaining.width >= remaining.height;
-      final side = horizontal ? remaining.height : remaining.width;
-      final row = <TreemapLayoutItem<K>>[positive[index++]];
-      var currentWorst = _worst(row, side, scale);
-      while (index < positive.length) {
-        final candidate = [...row, positive[index]];
-        final nextWorst = _worst(candidate, side, scale);
-        if (nextWorst > currentWorst) break;
-        row.add(positive[index++]);
-        currentWorst = nextWorst;
-      }
-      final rowWeight = row.fold<double>(0, (sum, item) => sum + item.weight);
-      final rowArea = rowWeight * scale;
-      if (horizontal) {
-        final columnWidth = remaining.height == 0
-            ? 0.0
-            : rowArea / remaining.height;
-        var y = remaining.top;
-        for (final entry in row.indexed) {
-          final item = entry.$2;
-          final height = entry.$1 == row.length - 1
-              ? remaining.bottom - y
-              : (item.weight * scale) / math.max(columnWidth, 1e-300);
-          result[item.key] = TreemapBounds.fromLTWH(
-            remaining.left,
-            y,
-            columnWidth,
-            math.max(0.0, height),
-          );
-          y += height;
-        }
-        remaining = TreemapBounds.fromLTWH(
-          remaining.left + columnWidth,
-          remaining.top,
-          math.max(0.0, remaining.width - columnWidth),
-          remaining.height,
-        );
-      } else {
-        final rowHeight = remaining.width == 0
-            ? 0.0
-            : rowArea / remaining.width;
-        var x = remaining.left;
-        for (final entry in row.indexed) {
-          final item = entry.$2;
-          final width = entry.$1 == row.length - 1
-              ? remaining.right - x
-              : (item.weight * scale) / math.max(rowHeight, 1e-300);
-          result[item.key] = TreemapBounds.fromLTWH(
-            x,
-            remaining.top,
-            math.max(0.0, width),
-            rowHeight,
-          );
-          x += width;
-        }
-        remaining = TreemapBounds.fromLTWH(
-          remaining.left,
-          remaining.top + rowHeight,
-          remaining.width,
-          math.max(0, remaining.height - rowHeight),
-        );
-      }
-    }
-    return result;
-  }
-
-  double _worst(List<TreemapLayoutItem<K>> row, double side, double scale) {
-    final weights = row.map((item) => item.weight).where((value) => value > 0);
-    final sum = weights.fold<double>(0, (a, b) => a + b);
-    final minWeight = weights.fold<double>(double.infinity, math.min);
-    final maxWeight = weights.fold<double>(0, math.max);
-    if (sum == 0 || side == 0 || minWeight == double.infinity) {
-      return double.infinity;
-    }
-    final area = sum * scale;
-    final sideSquared = side * side;
-    return math.max(
-      sideSquared * maxWeight * scale / (area * area),
-      (area * area) / (sideSquared * minWeight * scale),
-    );
-  }
-
-  Map<TreemapKey<K>, TreemapBounds> _binary(
-    List<TreemapLayoutItem<K>> items,
-    TreemapBounds bounds, {
-    required bool byCount,
-    required TreemapAxisOrder axisOrder,
-  }) {
-    final result = <TreemapKey<K>, TreemapBounds>{};
-    final work = <({List<TreemapLayoutItem<K>> items, TreemapBounds bounds})>[
-      (items: items, bounds: bounds),
-    ];
-    while (work.isNotEmpty) {
-      final current = work.removeLast();
-      if (current.items.length == 1) {
-        result[current.items.single.key] = current.bounds;
-        continue;
-      }
-      final total = current.items.fold<double>(
-        0,
-        (sum, item) => sum + item.weight,
-      );
-      int split;
-      if (byCount) {
-        split = (current.items.length / 2).ceil();
-      } else {
-        var bestDifference = double.infinity;
-        var prefix = 0.0;
-        split = 1;
-        for (var i = 1; i < current.items.length; i++) {
-          prefix += current.items[i - 1].weight;
-          final difference = (total / 2 - prefix).abs();
-          if (difference < bestDifference) {
-            bestDifference = difference;
-            split = i;
-          }
-        }
-      }
-      final first = current.items.sublist(0, split);
-      final second = current.items.sublist(split);
-      final firstWeight = first.fold<double>(
-        0,
-        (sum, item) => sum + item.weight,
-      );
-      final ratio = total <= 0
-          ? split / current.items.length
-          : firstWeight / total;
-      final horizontal = current.bounds.width == current.bounds.height
-          ? axisOrder == TreemapAxisOrder.horizontalFirst
-          : current.bounds.width > current.bounds.height;
-      late TreemapBounds firstBounds;
-      late TreemapBounds secondBounds;
-      if (horizontal) {
-        final width = current.bounds.width * ratio;
-        firstBounds = TreemapBounds.fromLTWH(
-          current.bounds.left,
-          current.bounds.top,
-          width,
-          current.bounds.height,
-        );
-        secondBounds = TreemapBounds.fromLTWH(
-          current.bounds.left + width,
-          current.bounds.top,
-          current.bounds.width - width,
-          current.bounds.height,
-        );
-      } else {
-        final height = current.bounds.height * ratio;
-        firstBounds = TreemapBounds.fromLTWH(
-          current.bounds.left,
-          current.bounds.top,
-          current.bounds.width,
-          height,
-        );
-        secondBounds = TreemapBounds.fromLTWH(
-          current.bounds.left,
-          current.bounds.top + height,
-          current.bounds.width,
-          current.bounds.height - height,
-        );
-      }
-      work
-        ..add((items: second, bounds: secondBounds))
-        ..add((items: first, bounds: firstBounds));
-    }
-    return result;
   }
 
   TreemapBounds _mirror(
@@ -1255,10 +934,11 @@ final class _LayoutWork<K> {
 
 /// Groups the items, rectangles, and aggregate membership from one partition.
 final class _PartitionResult<K> {
-  const _PartitionResult(this.items, this.bounds, this.aggregates);
+  const _PartitionResult(this.items, this.bounds, this.aggregates, this.hidden);
   final List<TreemapLayoutItem<K>> items;
   final Map<TreemapKey<K>, TreemapBounds> bounds;
   final Map<TreemapKey<K>, List<TreemapNode<K>>> aggregates;
+  final List<TreemapNode<K>> hidden;
 }
 
 /// Holds the normalized branch and path selected as the current layout focus.

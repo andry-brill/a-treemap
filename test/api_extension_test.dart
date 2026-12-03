@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/pump_app.dart';
 
-final class _EqualColumns implements ITreemapLayoutStrategy<String> {
+final class _EqualColumns implements TreemapLayoutStrategy<String> {
   @override
   Map<TreemapKey<String>, TreemapBounds> layout(
     TreemapStrategyInput<String> input,
@@ -72,21 +72,23 @@ void main() {
     TreemapGeometrySnapshot<String>? snapshot;
     await tester.pumpTreemapApp(
       TreemapChart<String>(
-        tree: TreemapNormalizer.normalize(
-          TreemapNode.fromRecords<
-            ({String region, String item, double value}),
-            String
-          >(
-            rootKey: 'root',
-            records: records,
-            leafKey: (record) => record.item,
-            weight: (record) => record.value,
-            levels: [
-              TreemapRecordLevel(
-                key: (record) => 'region:${record.region}',
-                label: (record) => record.region,
-              ),
-            ],
+        data: TreemapData.fromTree(
+          TreemapNormalizer.normalize(
+            TreemapNode.fromRecords<
+              ({String region, String item, double value}),
+              String
+            >(
+              rootKey: 'root',
+              records: records,
+              leafKey: (record) => record.item,
+              weight: (record) => record.value,
+              levels: [
+                TreemapRecordLevel(
+                  key: (record) => 'region:${record.region}',
+                  label: (record) => record.region,
+                ),
+              ],
+            ),
           ),
         ),
         tiles: testTreemapTiles(),

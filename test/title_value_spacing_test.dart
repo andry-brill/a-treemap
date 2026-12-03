@@ -202,7 +202,7 @@ void main() {
             width: 400,
             height: 240,
             child: TreemapChart<String>(
-              tree: _tree,
+              data: TreemapData.fromTree(_tree),
               tiles: tiles,
               labels: widgets
                   ? TreemapWidgetLabels<String>(
@@ -376,7 +376,7 @@ void main() {
             width: 400,
             height: 240,
             child: TreemapChart<String>(
-              tree: _tree,
+              data: TreemapData.fromTree(_tree),
               tiles: tiles,
               labels: TreemapWidgetLabels<String>(
                 builder: _emptyLabel,
@@ -581,9 +581,9 @@ void main() {
   testWidgets('zero or one custom block receives no spacing', (tester) async {
     for (final count in [0, 1]) {
       final custom = _config.copyWith(
-        linesBuilder: (_, _, _, _) => const [
-          TreemapCanvasLabelLine(text: 'AA', style: _title),
-        ].take(count),
+        linesBuilder: (_, _, _, _) =>
+            const [TreemapCanvasLabelLine(text: 'AA', style: _title)]
+                .take(count),
       );
       for (final parent in [
         null,
@@ -684,7 +684,7 @@ void main() {
             width: 400,
             height: 240,
             child: TreemapChart<String>(
-              tree: _tree,
+              data: TreemapData.fromTree(_tree),
               tiles: tiles,
               labels: TreemapCanvasLabels<String>(
                 parentLabels: parent,
@@ -734,7 +734,7 @@ void main() {
           width: 400,
           height: 240,
           child: TreemapChart<String>(
-            tree: _tree,
+            data: TreemapData.fromTree(_tree),
             tiles: tiles,
             labels: TreemapWidgetLabels<String>(
               config: labelConfig,

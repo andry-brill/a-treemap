@@ -210,22 +210,35 @@ final class TreemapRecordLevel<T, K> {
   final TreemapRecordMapper<T, Object?>? color;
 }
 
-/// Categorizes invalid source hierarchy data.
+/// Categorizes source-data and chart-presentation issues.
 enum TreemapValidationCode {
+  /// The container has no source items to plot.
+  empty(isSevere: false),
+
+  /// Source items exist, but all contributing weights are zero.
+  allZero(isSevere: false),
+
+  /// Positive-weight items exist, but the current layout hides every tile.
+  /// Derived after layout; never emitted by data normalization.
+  allItemsHidden(isSevere: false),
+
   /// A key is null at runtime or is an empty string.
-  emptyKey,
+  emptyKey(isSevere: true),
 
   /// The same key occurs more than once in the hierarchy.
-  duplicateKey,
+  duplicateKey(isSevere: true),
 
   /// A node instance occurs more than once and would form a cycle or alias.
-  cycle,
+  cycle(isSevere: true),
 
   /// A weight is negative or not finite.
-  invalidWeight,
+  invalidWeight(isSevere: true);
+
+  const TreemapValidationCode({required this.isSevere});
+  final bool isSevere;
 }
 
-/// Describes one source-data problem and its suggested correction.
+/// Describes one data or presentation issue and its suggested correction.
 final class TreemapValidationIssue<K> {
   const TreemapValidationIssue({
     required this.code,
@@ -235,6 +248,7 @@ final class TreemapValidationIssue<K> {
   });
 
   final TreemapValidationCode code;
+  bool get isSevere => code.isSevere;
   final K? key;
   final String message;
   final String correction;
@@ -255,6 +269,76 @@ final class TreemapValidationException<K> implements Exception {
   @override
   String toString() =>
       'TreemapValidationException:\n${issues.map((issue) => '- $issue').join('\n')}';
+}
+
+/// Prepared chart input. A valid tree and fatal issues are mutually exclusive.
+/// Prepare once when source data changes, then share with chart consumers.
+final class TreemapData<K> {
+  TreemapData._(this.tree, Iterable<TreemapValidationIssue<K>> issues)
+    : issues = List.unmodifiable(issues);
+
+  /// Wraps a previously validated tree and derives empty/all-zero diagnostics.
+  factory TreemapData.fromTree(TreemapNormalizedTree<K> tree) =>
+      TreemapData._(tree, _emptyDataIssues(tree, tree.root));
+
+  /// Creates unusable input with all detected problems, retaining their order.
+  factory TreemapData.invalid(Iterable<TreemapValidationIssue<K>> issues) {
+    final values = List<TreemapValidationIssue<K>>.unmodifiable(issues);
+    if (!values.any((issue) => issue.isSevere)) {
+      throw ArgumentError.value(
+        issues,
+        'issues',
+        'At least one severe issue is required.',
+      );
+    }
+    return TreemapData._(null, values);
+  }
+
+  final TreemapNormalizedTree<K>? tree;
+  final List<TreemapValidationIssue<K>> issues;
+  bool get hasSevereIssues => tree == null;
+  late final List<TreemapValidationIssue<K>> severeIssues = List.unmodifiable(
+    issues.where((issue) => issue.isSevere),
+  );
+  late final List<TreemapValidationIssue<K>> nonSevereIssues =
+      List.unmodifiable(issues.where((issue) => !issue.isSevere));
+
+  /// Data conditions at a source focus; never classifies layout omissions.
+  /// The original dataset diagnostics remain unchanged when navigating.
+  List<TreemapValidationIssue<K>> issuesAt(K? focusKey) {
+    final source = tree;
+    if (source == null || focusKey == null || focusKey == source.root.key) {
+      return issues;
+    }
+    final node = source.nodes[focusKey];
+    return node == null
+        ? issues
+        : List.unmodifiable(_emptyDataIssues(source, node));
+  }
+}
+
+List<TreemapValidationIssue<K>> _emptyDataIssues<K>(
+  TreemapNormalizedTree<K> tree,
+  TreemapNode<K> node,
+) {
+  final code = node.children.isEmpty
+      ? TreemapValidationCode.empty
+      : tree.totals[node.key] == 0
+      ? TreemapValidationCode.allZero
+      : null;
+  if (code == null) return const [];
+  return [
+    TreemapValidationIssue(
+      code: code,
+      key: node.key,
+      message: code == TreemapValidationCode.empty
+          ? 'There are no source items to plot.'
+          : 'All contributing weights are zero.',
+      correction: code == TreemapValidationCode.empty
+          ? 'Add source items to display tiles.'
+          : 'Provide positive weights when proportional tiles are needed.',
+    ),
+  ];
 }
 
 /// Validated, indexed, derived tree data used by the pure layout engine.
@@ -314,6 +398,21 @@ enum TreemapSingleChildPolicy {
 
 /// Validates, prepares and indexes an immutable hierarchy for layout access.
 abstract final class TreemapNormalizer {
+  /// Returns expected validation failures as data; unrelated errors still throw.
+  static TreemapData<K> prepare<K>(
+    TreemapNode<K> root, {
+    TreemapSingleChildPolicy singleChildPolicy =
+        TreemapSingleChildPolicy.preserve,
+  }) {
+    try {
+      return TreemapData.fromTree(
+        normalize(root, singleChildPolicy: singleChildPolicy),
+      );
+    } on TreemapValidationException<K> catch (error) {
+      return TreemapData.invalid(error.issues);
+    }
+  }
+
   /// Validates the complete input before applying [singleChildPolicy].
   ///
   /// Promotion preserves the container root and sibling order. Parent metadata

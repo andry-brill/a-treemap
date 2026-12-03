@@ -66,7 +66,7 @@ void main() {
           width: 500,
           height: 300,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_tree()),
+            data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
             controller: controller,
             tiles: testTreemapTiles(),
             layout: const TreemapLayoutConfig(maxVisibleDepth: 1),
@@ -136,7 +136,7 @@ void main() {
     addTearDown(controller.dispose);
     await tester.pumpTreemapApp(
       TreemapChart<String>(
-        tree: TreemapNormalizer.normalize(_tree()),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
         controller: controller,
         tiles: testTreemapTiles(),
         layout: const TreemapLayoutConfig(maxVisibleDepth: 1),
@@ -178,7 +178,7 @@ void main() {
               child: ValueListenableBuilder<int?>(
                 valueListenable: depth,
                 builder: (_, limit, _) => TreemapChart<String>(
-                  tree: TreemapNormalizer.normalize(root),
+                  data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
                   controller: controller,
                   tiles: tiles,
                   layout: TreemapLayoutConfig(maxVisibleDepth: limit),
@@ -261,7 +261,7 @@ void main() {
         TreemapNode(
           key: 'group',
           children: [
-            TreemapNode(key: 'large', weight: 1000),
+            TreemapNode(key: 'large', weight: 70),
             TreemapNode(key: 'small-a', weight: 1),
             TreemapNode(key: 'small-b', weight: 1),
           ],
@@ -274,16 +274,16 @@ void main() {
       ValueListenableBuilder<int?>(
         valueListenable: depth,
         builder: (_, limit, _) => TreemapChart<String>(
-          tree: tree,
+          data: TreemapData.fromTree(tree),
           controller: controller,
           tiles: tiles,
           layout: TreemapLayoutConfig(
             maxVisibleDepth: limit,
             minimumWidth: 20,
-            minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+            nodeStrategy: const TreemapNodeStrategy<String>.readable(),
             policy: const TreemapLayoutPolicy(
               rootRule: TreemapLayoutRule(
-                algorithm: TreemapLayoutAlgorithm.dice,
+                strategy: TreemapLayoutStrategy<String>.dice(),
               ),
             ),
           ),
@@ -334,7 +334,7 @@ void main() {
     late TreemapGeometrySnapshot<String> snapshot;
     await tester.pumpTreemapApp(
       TreemapChart<String>(
-        tree: TreemapNormalizer.normalize(_tree()),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
         controller: controller,
         tiles: testTreemapTiles(),
         layout: const TreemapLayoutConfig(maxVisibleDepth: 1),

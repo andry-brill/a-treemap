@@ -7,6 +7,7 @@ import '../presentation/context.dart';
 import '../presentation/contracts.dart';
 import '../presentation/state.dart';
 import 'surrounding_grid.dart';
+import '../presentation/sizing.dart';
 
 /// Places a color-scale legend around a chart viewport.
 final class TreemapLegend<K>
@@ -28,10 +29,11 @@ final class TreemapLegend<K>
   Widget wrap(
     BuildContext context,
     Widget treemap,
-    TreemapVisualContext<K> visual,
-  ) => TreemapSurroundingGrid<K>.fromMap({
-    config.position: this,
-  }).wrap(context, treemap, visual);
+    TreemapVisualContext<K> visual, {
+    required TreemapSizing sizing,
+  }) =>
+      TreemapSurroundingGrid<K>.fromMap({config.position: this})
+          .wrap(context, treemap, visual, sizing: sizing);
 }
 
 /// Standalone legend widget for compositions outside a chart.
@@ -54,6 +56,7 @@ class TreemapLegendView<K> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = presentation ?? TreemapPresentationScope.maybeOf<K>(context);
+    if (state?.data.hasSevereIssues == true) return const SizedBox.shrink();
     if (state != null) {
       return _build(
         context,

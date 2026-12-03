@@ -16,7 +16,7 @@ screenshots:
   - description: 'any-treemap examples'
     path: example/web/example.png
 
-version: 5.0.0
+version: 6.0.0
 
 environment:
   sdk: '>=3.13.0 <4.0.0'

@@ -7,6 +7,7 @@ import '../presentation/context.dart';
 import '../presentation/state.dart';
 import '../presentation/contracts.dart';
 import 'surrounding_grid.dart';
+import '../presentation/sizing.dart';
 
 /// Places presentation-driven breadcrumbs around a chart viewport.
 final class TreemapBreadcrumbs<K>
@@ -31,10 +32,11 @@ final class TreemapBreadcrumbs<K>
   Widget wrap(
     BuildContext context,
     Widget treemap,
-    TreemapVisualContext<K> visual,
-  ) =>
+    TreemapVisualContext<K> visual, {
+    required TreemapSizing sizing,
+  }) =>
       TreemapSurroundingGrid<K>.fromMap({config.position: this})
-          .wrap(context, treemap, visual);
+          .wrap(context, treemap, visual, sizing: sizing);
 }
 
 /// Standalone breadcrumb widget for compositions outside a chart.
@@ -53,6 +55,7 @@ class TreemapBreadcrumbsView<K> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = presentation ?? TreemapPresentationScope.of<K>(context);
+    if (state.data.hasSevereIssues) return const SizedBox.shrink();
     final path = state.currentPath;
     final children = <Widget>[];
     for (final entry in path.indexed) {

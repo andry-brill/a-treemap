@@ -24,3 +24,19 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+  assets:
+    - assets/fonts/OFL.txt
+    - lib/showcase/spending.dart
+    - lib/showcase/sales.dart
+    - lib/showcase/storage.dart
+    - lib/showcase/screenshot.dart
+    - lib/showcase/chart_parts.dart
+    - lib/showcase/data.dart
+    - lib/showcase/settings.dart
+    - lib/showcase/demo_card.dart
+    - lib/recipes/material.dart
+    - lib/recipes/cupertino.dart

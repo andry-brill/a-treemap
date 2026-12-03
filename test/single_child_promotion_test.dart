@@ -351,7 +351,7 @@ void main() {
         const TreemapKey.source('sixty'),
       });
       final state = TreemapPresentationState.fromData(
-        tree: tree,
+        data: TreemapData.fromTree(tree),
         targetSnapshot: sync,
       );
       final scale = state.resolveColorScale(
@@ -396,7 +396,7 @@ void main() {
             for (final controller in [left, right])
               Expanded(
                 child: TreemapChart<String>(
-                  tree: tree,
+                  data: TreemapData.fromTree(tree),
                   controller: controller,
                   tiles: identical(controller, right) ? capture : otherCapture,
                   surrounding: const TreemapBreadcrumbs<String>(

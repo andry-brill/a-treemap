@@ -53,7 +53,7 @@ void main() {
         width: 400,
         height: 300,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_root()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_root())),
           tiles: testTreemapTiles(),
           labels: testTreemapLabels(),
           semantics: const TreemapSemantics(),
@@ -84,10 +84,12 @@ void main() {
         height: 200,
         child: TreemapChart<String>(
           key: const ValueKey('empty-chart'),
-          tree: TreemapNormalizer.normalize(
-            TreemapNode(
-              key: 'root',
-              children: [TreemapNode(key: 'zero', weight: 0)],
+          data: TreemapData.fromTree(
+            TreemapNormalizer.normalize(
+              TreemapNode(
+                key: 'root',
+                children: [TreemapNode(key: 'zero', weight: 0)],
+              ),
             ),
           ),
           tiles: const TreemapNoopTileLayer(),
@@ -126,7 +128,9 @@ void main() {
               ),
             );
             return TreemapChart<String>(
-              tree: TreemapNormalizer.normalize(_root(first: value)),
+              data: TreemapData.fromTree(
+                TreemapNormalizer.normalize(_root(first: value)),
+              ),
               tiles: testTreemapTiles(style: style),
               labels: testTreemapLabels(),
               onPresentationChanged: (presentation) =>
@@ -156,7 +160,7 @@ void main() {
         width: 300,
         height: 200,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_root()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_root())),
           tiles: testTreemapTiles(),
           controller: controller,
         ),
@@ -175,7 +179,7 @@ void main() {
         child: SizedBox(
           width: 300,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_root()),
+            data: TreemapData.fromTree(TreemapNormalizer.normalize(_root())),
             tiles: testTreemapTiles(),
           ),
         ),
@@ -197,7 +201,7 @@ void main() {
           width: 400,
           height: 300,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_root()),
+            data: TreemapData.fromTree(TreemapNormalizer.normalize(_root())),
             tiles: testTreemapTiles(),
             labels: testTreemapLabels(),
             semantics: const TreemapSemantics(),

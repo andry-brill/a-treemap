@@ -1,5 +1,134 @@
 # Changelog
 
+## 6.0.0
+
+- Added non-severe `allItemsHidden` presentation issues when a non-zero layout
+  hides every tile despite having positive-weight items. Prepared data remains
+  unchanged; resizing or navigation clears the issue when tiles become visible.
+- Non-severe issue builders now default to centered enum names instead of an
+  empty widget. Return `SizedBox.shrink()` explicitly to retain blank states.
+
+- Fixed aggregate drill-down losing source-parent layout rules and strategy
+  context, which could hide every member after opening Other.
+- All four example demos now have independent Animation switches, on by default,
+  with URL/session persistence and reduced-motion support.
+
+- **Breaking:** `TreemapChart` now requires `data: TreemapData<K>` instead of
+  `tree:`. `TreemapPresentationState.fromData` also accepts `data:`.
+- Added `TreemapNormalizer.prepare`, `TreemapData.fromTree` and `.invalid`, with
+  immutable diagnostic lists and enforced valid-tree/fatal-issue invariants.
+  Strict `normalize` retains its throwing contract.
+- Validation codes expose `isSevere`; `empty`, `allZero` and `allItemsHidden`
+  are non-severe. Charts support non-severe and severe issue builders with
+  enum-name summaries. Focused all-zero branches remain navigable.
+- Invalid input skips layout and resets controller source, focus, selection and
+  hidden output. Built-in data chrome is suppressed; custom surroundings and
+  both sizing modes remain available. Recovery starts at the new root.
+- Shared example Checks apply issue states to each of the four demos.
+
+- Added allocated and viewport composition sizing. Viewport dimensions/aspect
+  ratios preserve tile space while surroundings add natural size; parents own
+  overflow, scrolling and clipping.
+- Added full-width surrounding rows, stacked content, stable side extents and
+  controller-backed hidden-items surrounding content. Standalone listeners remain
+  supported. Allocated hidden footers reserve their explicit height even if empty.
+- **Breaking:** custom surrounding layers now accept `sizing:` in `wrap`.
+  `TreemapSurroundingLayout` supplies the shared implementation for both modes.
+- Storage demonstrates sizing and hidden-item composition, including multiline
+  content and natural sizing outside the plot.
+
+- Rebuilt the example app around Spending, Sales, and Storage with realistic
+  data, shared appearance settings, optional data/environment checks, and compact
+  URLs. Old preset/full-schema links retire with a notice. The grouped feature
+  tree now lives in `example/README.md`; specialized features link to API tests.
+- Spending now has groups, categories and expenses with one/two/all-level views
+  and breadcrumb drill-down. Expanded containers use distinct neutral fills.
+- Material/Cupertino chart chrome uses native breadcrumbs without underlines and
+  naturally sized legends. New screenshots use the bundled Inter font, with
+  goldens for both designs, responsive layouts, states, navigation and selection.
+
+- **Breaking:** replaced `TreemapLayoutAlgorithm`, `TreemapAxisOrder` and
+  `ITreemapLayoutStrategy` with configurable `TreemapLayoutStrategy` factories.
+  Rule strategies inherit atomically. Axis options belong only to alternating,
+  strip and binary strategies; alternating depth semantics are unchanged.
+- Added optional proportional-area and source-ordering capabilities, previous
+  geometry input, and regression fixtures covering 512 existing layout results.
+- Storage exposes built-in layout/axis options; focused tests cover custom
+  proportional layouts, ordering and strategy inheritance.
+
+- **Breaking:** replaced `TreemapMinimumNodePolicy`, `TreemapInsufficientSpacePolicy`
+  and their configuration fields with `TreemapLayoutConfig.nodeStrategy`.
+  Use `TreemapNodeStrategy.showAll()`, `.hideSmall()`, or `.readable()`.
+- Added custom show/aggregate/hide decisions with immutable, cached geometry
+  previews. Strategies own unresolved decisions and can throw for strict validation.
+- Readable aggregation searches smallest-first groups and preserves an individual
+  category. If none fits, undersized sources are hidden. Minimums use final
+  rectangles after spacing, and singleton items may be hidden.
+- Added explicit hidden sources on geometry/presentation output and the
+  read-only `TreemapController.hiddenItems` listenable. The standalone
+  `TreemapHiddenItems(controller: ..., builder: ...)` widget supports natural
+  multiline content outside the plot without reserving chart space.
+- Controllers now allow one mounted chart attachment at a time, with safe
+  post-frame output, automatic detach clearing, and independent listeners.
+- Storage exposes readable grouping and hide/show behavior. Focused tests cover
+  extreme ratios, custom strategies, resize recovery and strict validation.
+
+### Migrating to 6.0.0
+
+Replace chart `tree: normalizedTree` with
+`data: TreemapData.fromTree(normalizedTree)`, or prepare once with
+`TreemapNormalizer.prepare(root)` and pass `data: data`. Applications may inspect
+`data.issues` before rendering or supply `nonSevereIssueBuilder` and
+`severeIssueBuilder`. `TreemapPresentationState.fromData` uses the same new input.
+Layout engines and controller synchronization still take a validated tree.
+Update exhaustive switches for the new `empty` and `allZero` codes. Severity is
+fixed by `code.isSevere`, with no separate severity enum.
+
+Severe data has no tree, so external geometry consumers must first check
+`data.hasSevereIssues`. Custom surrounding consumers must allow null geometry
+while an error view is displayed. The chart clears navigation and uncontrolled
+selection on severe input; controlled owners receive an empty proposal.
+
+Replace `algorithm: TreemapLayoutAlgorithm.x` with
+`strategy: const TreemapLayoutStrategy.x()`. Remove the global `axisOrder`;
+map horizontalFirst/verticalFirst to `TreemapAxis.horizontal`/`.vertical` in
+`oddDepthAxis` (alternating), `flowAxis` (strip), or `squareSplitAxis` (binary).
+Other factories have no axis option. Custom layouts implement
+`TreemapLayoutStrategy` and move axis configuration into their constructors.
+`TreemapStrategyInput.previous` exposes committed geometry; `axisOrder` is gone.
+A child strategy replaces the entire inherited strategy, including custom ones.
+Example links now use `?demo=storage&algorithm=strip&vertical=true`. Old preset
+and full-schema links open Spending with a retirement notice.
+
+Replace `TreemapChart.hiddenItems: TreemapHiddenItems.bottom(...)` with a
+standalone `TreemapHiddenItems(controller: controller, builder: ...)` next to the
+chart. Pass the same caller-owned controller to both and dispose it with the
+owning State. Remove `extent`; the parent controls sizing. Rename builder data
+`TreemapHiddenItemsContext` to `TreemapHiddenItemsState`. The playground removes
+`hiddenItems.extent`; `hiddenItems.enabled` now enables unified surrounding text
+(except dedicated standalone examples). Alternatively migrate `.bottom` to
+`TreemapSurroundingContent.hiddenItems(allocatedExtent: ..., builder: ...)` in a
+surrounding grid. No external controller is required for that content. Use
+`TreemapSizing.viewport(height: 500)` to keep tiles 500 px tall while surrounding
+text takes additional space; allocated sizing reserves a stable footer height.
+
+Existing charts retain allocated sizing by default. Custom surrounding layers
+must add `{required TreemapSizing sizing}` to `wrap` and delegate layout to
+`TreemapSurroundingLayout`. Replace hand-written `Expanded` wrappers when adopting
+viewport sizing. Set explicit side extents for viewport side slots. Do not give
+the outer composition a fixed height when natural growth is intended; scrolling
+and clipping remain the parent's responsibility.
+
+Replace `minimumNodePolicy: TreemapMinimumNodePolicy.show` with
+`nodeStrategy: const TreemapNodeStrategy.showAll()`; use `.hideSmall()` for
+hide and `.readable()` for aggregate. Remove `insufficientSpacePolicy`.
+Readable no longer combines every category into one Other, and hideSmall no
+longer exempts singleton items or measures before spacing. For custom terminal
+behavior, implement a node strategy and inspect `context.preview(decisions)`;
+throw `TreemapLayoutException` for strict failure. See the README recipe.
+Playground links/configurations use `layout.nodeStrategy` with `showAll`,
+`hideSmall`, or `readable`; removed keys are not translated automatically.
+
 ## 5.0.0
 
 - **Breaking:** the production library is design-system independent. Removed the

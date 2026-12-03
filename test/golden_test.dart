@@ -34,7 +34,9 @@ void main() {
       RepaintBoundary(
         key: const ValueKey('golden'),
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_goldenTree()),
+          data: TreemapData.fromTree(
+            TreemapNormalizer.normalize(_goldenTree()),
+          ),
           tiles: testTreemapTiles(),
           layout: TreemapLayoutConfig(
             innerSpacing: 2,
@@ -57,7 +59,9 @@ void main() {
       RepaintBoundary(
         key: const ValueKey('golden'),
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_goldenTree()),
+          data: TreemapData.fromTree(
+            TreemapNormalizer.normalize(_goldenTree()),
+          ),
           tiles: testTreemapTiles(),
           labels: testTreemapLabels(config: goldenLabelConfig<String>()),
           layout: TreemapLayoutConfig(
@@ -81,7 +85,9 @@ void main() {
       RepaintBoundary(
         key: const ValueKey('golden'),
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_goldenTree()),
+          data: TreemapData.fromTree(
+            TreemapNormalizer.normalize(_goldenTree()),
+          ),
           tiles: testTreemapTiles(
             colorScale: TreemapColorScale.interpolated(
               minimum: 2,
@@ -96,9 +102,10 @@ void main() {
             outerPadding: const TreemapInsets.all(8),
             policy: TreemapLayoutPolicy(
               rootRule: const TreemapLayoutRule(
-                algorithm: TreemapLayoutAlgorithm.binaryByWeight,
+                strategy: TreemapLayoutStrategy<String>.binaryByWeight(
+                  squareSplitAxis: TreemapAxis.vertical,
+                ),
                 direction: TreemapLayoutDirection.topRight,
-                axisOrder: TreemapAxisOrder.verticalFirst,
               ),
             ),
           ),

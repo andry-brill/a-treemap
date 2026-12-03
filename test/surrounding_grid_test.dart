@@ -56,7 +56,7 @@ void main() {
         width: 300,
         height: 200,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           onPresentationChanged: (presentation) =>
               snapshot = presentation.targetSnapshot!,
@@ -132,7 +132,7 @@ void main() {
         width: 300,
         height: 200,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           onPresentationChanged: (presentation) =>
               snapshot = presentation.targetSnapshot!,
@@ -160,7 +160,7 @@ void main() {
         width: 300,
         height: 200,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           onPresentationChanged: (presentation) =>
               snapshot = presentation.targetSnapshot!,
@@ -205,7 +205,7 @@ void main() {
         width: 300,
         height: 200,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           onPresentationChanged: (presentation) =>
               snapshot = presentation.targetSnapshot!,
@@ -225,7 +225,7 @@ void main() {
         width: 300,
         height: 200,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           onPresentationChanged: (presentation) =>
               snapshot = presentation.targetSnapshot!,
@@ -250,7 +250,7 @@ void main() {
         width: 300,
         height: 100,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           onPresentationChanged: (presentation) =>
               snapshot = presentation.targetSnapshot!,
@@ -302,7 +302,7 @@ void main() {
           width: 600,
           height: 300,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_tree()),
+            data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
             controller: controller,
             tiles: testTreemapTiles(colorScale: scale),
             surrounding: TreemapSurroundingGrid<String>(
@@ -359,7 +359,7 @@ void main() {
       width: 300,
       height: 200,
       child: TreemapChart<String>(
-        tree: TreemapNormalizer.normalize(_tree()),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
         tiles: testTreemapTiles(),
         surrounding: TreemapSurroundingGrid<String>(
           topStart: _box('clipped-content'),

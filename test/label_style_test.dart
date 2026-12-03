@@ -27,7 +27,7 @@ final _tree = TreemapNormalizer.normalize(
   ),
 );
 final _details = TreemapPresentationState.fromData(
-  tree: _tree,
+  data: TreemapData.fromTree(_tree),
   targetSnapshot: TreemapLayoutEngine<String>().layout(
     tree: _tree,
     viewport: const TreemapBounds.fromLTWH(0, 0, 400, 300),
@@ -312,7 +312,7 @@ void main() {
                   width: 400,
                   height: 300,
                   child: TreemapChart<String>(
-                    tree: _tree,
+                    data: TreemapData.fromTree(_tree),
                     tiles: tiles,
                     labels: labels,
                     onPresentationChanged: (_) {

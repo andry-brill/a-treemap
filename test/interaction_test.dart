@@ -86,7 +86,9 @@ void main() {
           width: 500,
           height: 300,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_consumerTree()),
+            data: TreemapData.fromTree(
+              TreemapNormalizer.normalize(_consumerTree()),
+            ),
             tiles: testTreemapTiles(),
             controller: controller,
             tooltip: TreemapTooltip(
@@ -146,7 +148,7 @@ void main() {
           width: 420,
           height: 280,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_tree()),
+            data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
             tiles: testTreemapTiles(),
             interaction: const TreemapInteractionConfig(zoomOnNodeTap: false),
             tooltip: TreemapTooltip(
@@ -197,7 +199,7 @@ void main() {
         width: 420,
         height: 280,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_deepTree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_deepTree())),
           tiles: testTreemapTiles(),
           controller: controller,
           onPresentationChanged: (presentation) =>
@@ -228,7 +230,7 @@ void main() {
         width: 420,
         height: 280,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_deepTree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_deepTree())),
           tiles: testTreemapTiles(),
           controller: controller,
           interaction: TreemapInteractionConfig(
@@ -260,7 +262,7 @@ void main() {
         width: 420,
         height: 280,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           controller: controller,
           onPresentationChanged: (presentation) =>
@@ -299,7 +301,7 @@ void main() {
         width: 420,
         height: 280,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           controller: controller,
           interaction: TreemapInteractionConfig(
@@ -360,7 +362,7 @@ void main() {
           width: 400,
           height: 240,
           child: TreemapChart<String>(
-            tree: TreemapNormalizer.normalize(_tree()),
+            data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
             tiles: testTreemapTiles(),
             controller: controller,
             selection: TreemapSelectionConfig(
@@ -395,7 +397,7 @@ void main() {
         width: 400,
         height: 240,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           interaction: TreemapInteractionConfig(
             longPressDuration: const Duration(milliseconds: 50),
@@ -431,7 +433,7 @@ void main() {
         width: 400,
         height: 240,
         child: TreemapChart<String>(
-          tree: TreemapNormalizer.normalize(_tree()),
+          data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
           tiles: testTreemapTiles(),
           controller: controller,
           autofocus: true,

@@ -155,38 +155,34 @@ void main() {
         },
       );
 
-      test(
-        'unresolved use fails and wrong sentinels and finite domains are rejected',
-        () {
-          final scale = _scale(saturation: saturation);
-          expect(() => scale.colorFor(1), throwsStateError);
-          expect(() => scale.legendEntries, throwsStateError);
-          expect(() => treemapSampleScale(scale), throwsStateError);
-          expect(() => treemapColorFraction(scale, 1), throwsStateError);
-          for (final bounds in [
-            (double.nan, 1.0),
-            (0.0, double.nan),
-            (double.infinity, double.infinity),
-            (double.negativeInfinity, double.negativeInfinity),
-            (1.0, 1.0),
-            (2.0, 1.0),
-          ]) {
-            expect(
-              () => _scale(
-                minimum: bounds.$1,
-                maximum: bounds.$2,
-                saturation: saturation,
-              ),
-              throwsArgumentError,
-            );
-          }
-        },
-      );
+      test('unresolved use fails and wrong sentinels and finite domains are rejected', () {
+        final scale = _scale(saturation: saturation);
+        expect(() => scale.colorFor(1), throwsStateError);
+        expect(() => scale.legendEntries, throwsStateError);
+        expect(() => treemapSampleScale(scale), throwsStateError);
+        expect(() => treemapColorFraction(scale, 1), throwsStateError);
+        for (final bounds in [
+          (double.nan, 1.0),
+          (0.0, double.nan),
+          (double.infinity, double.infinity),
+          (double.negativeInfinity, double.negativeInfinity),
+          (1.0, 1.0),
+          (2.0, 1.0),
+        ]) {
+          expect(
+            () => _scale(
+              minimum: bounds.$1,
+              maximum: bounds.$2,
+              saturation: saturation,
+            ),
+            throwsArgumentError,
+          );
+        }
+      });
 
       test('finite extreme numbers do not overflow interpolation', () {
-        final resolved = _scale(
-          saturation: saturation,
-        ).resolveDomain([-double.maxFinite, double.maxFinite]);
+        final resolved = _scale(saturation: saturation)
+            .resolveDomain([-double.maxFinite, double.maxFinite]);
         expect(treemapColorFraction(resolved, 0), .5);
         expect(treemapSampleScale(resolved, count: 3)[1], resolved.colorFor(0));
         expect(
@@ -236,7 +232,7 @@ void main() {
       ..synchronize(TreemapNormalizer.normalize(root));
     addTearDown(controller.dispose);
     var presentation = TreemapPresentationState.fromData(
-      tree: TreemapNormalizer.normalize(root),
+      data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
     );
     final global = _scale();
     final visible = _scale(scope: TreemapColorDomainScope.visible);
@@ -245,7 +241,7 @@ void main() {
     final engine = TreemapLayoutEngine<String>();
     void layout(int? depth) {
       presentation = TreemapPresentationState.fromData(
-        tree: TreemapNormalizer.normalize(root),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
         targetSnapshot: engine.layout(
           tree: TreemapNormalizer.normalize(root),
           viewport: const TreemapBounds.fromLTWH(0, 0, 600, 400),
@@ -280,7 +276,7 @@ void main() {
         ],
       );
       final presentation = TreemapPresentationState.fromData(
-        tree: TreemapNormalizer.normalize(root),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
       );
       _bounds(presentation.resolveColorScale(_scale()), -10, 20);
     },
@@ -292,7 +288,7 @@ void main() {
       final root = TreemapNode<String>(
         key: 'root',
         children: [
-          TreemapNode(key: 'large', weight: 1000),
+          TreemapNode(key: 'large', weight: 70),
           TreemapNode(key: 'small1', weight: 1),
           TreemapNode(key: 'small2', weight: 2),
         ],
@@ -302,29 +298,30 @@ void main() {
       addTearDown(controller.dispose);
       final engine = TreemapLayoutEngine<String>();
       final visible = _scale(scope: TreemapColorDomainScope.visible);
-      TreemapGeometrySnapshot<String> layout(TreemapMinimumNodePolicy policy) =>
-          engine.layout(
-            tree: TreemapNormalizer.normalize(root),
-            viewport: const TreemapBounds.fromLTWH(0, 0, 600, 400),
-            config: TreemapLayoutConfig(
-              minimumWidth: 20,
-              minimumHeight: 20,
-              minimumNodePolicy: policy,
-            ),
-            focus: controller.layoutFocus,
-          );
-      var presentation = TreemapPresentationState.fromData(
+      TreemapGeometrySnapshot<String> layout(
+        TreemapNodeStrategy<String> policy,
+      ) => engine.layout(
         tree: TreemapNormalizer.normalize(root),
-        targetSnapshot: layout(TreemapMinimumNodePolicy.hide),
+        viewport: const TreemapBounds.fromLTWH(0, 0, 600, 400),
+        config: TreemapLayoutConfig(
+          minimumWidth: 20,
+          minimumHeight: 200,
+          nodeStrategy: policy,
+        ),
+        focus: controller.layoutFocus,
       );
-      _bounds(presentation.resolveColorScale(visible), 1000, 1000);
-      final aggregated = layout(TreemapMinimumNodePolicy.aggregate);
+      var presentation = TreemapPresentationState.fromData(
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
+        targetSnapshot: layout(const TreemapNodeStrategy<String>.hideSmall()),
+      );
+      _bounds(presentation.resolveColorScale(visible), 70, 70);
+      final aggregated = layout(const TreemapNodeStrategy<String>.readable());
       presentation = TreemapPresentationState.fromData(
-        tree: TreemapNormalizer.normalize(root),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
         targetSnapshot: aggregated,
       );
-      _bounds(presentation.resolveColorScale(visible), 1003, 1003);
-      _bounds(presentation.resolveColorScale(_scale()), 1, 1000);
+      _bounds(presentation.resolveColorScale(visible), 3, 70);
+      _bounds(presentation.resolveColorScale(_scale()), 1, 70);
       final aggregate = aggregated.visibleNodes.singleWhere(
         (node) => node.isAggregate,
       );
@@ -333,10 +330,10 @@ void main() {
         memberKeys: aggregate.aggregateMembers.map((node) => node.key),
       );
       presentation = TreemapPresentationState.fromData(
-        tree: TreemapNormalizer.normalize(root),
-        targetSnapshot: layout(TreemapMinimumNodePolicy.aggregate),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
+        targetSnapshot: layout(const TreemapNodeStrategy<String>.readable()),
       );
-      _bounds(presentation.resolveColorScale(visible), 1, 1000);
+      _bounds(presentation.resolveColorScale(visible), 1, 2);
     },
   );
 
@@ -345,16 +342,18 @@ void main() {
     () {
       final scale = _scale();
       final a = TreemapPresentationState.fromData(
-        tree: TreemapNormalizer.normalize(_tree()),
+        data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
       );
       final b = TreemapPresentationState.fromData(
-        tree: TreemapNormalizer.normalize(
-          TreemapNode(
-            key: 'root',
-            children: [
-              TreemapNode(key: 'x', weight: 100),
-              TreemapNode(key: 'y', weight: 200),
-            ],
+        data: TreemapData.fromTree(
+          TreemapNormalizer.normalize(
+            TreemapNode(
+              key: 'root',
+              children: [
+                TreemapNode(key: 'x', weight: 100),
+                TreemapNode(key: 'y', weight: 200),
+              ],
+            ),
           ),
         ),
       );

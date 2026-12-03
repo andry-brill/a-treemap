@@ -67,10 +67,11 @@ class CupertinoTreemapBreadcrumbItem extends StatelessWidget {
     this.animationCurve = Curves.linear,
     this.indicatorColor,
     this.inactiveIndicatorColor = const Color(0x00000000),
-    this.indicatorWidth = 2,
+    this.indicatorWidth = 0,
     this.textStyle,
     this.maxLines = 1,
     this.overflow = TextOverflow.ellipsis,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
   }) : assert(indicatorWidth >= 0),
        assert(maxLines > 0);
 
@@ -86,6 +87,7 @@ class CupertinoTreemapBreadcrumbItem extends StatelessWidget {
   final TextStyle? textStyle;
   final int maxLines;
   final TextOverflow overflow;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +97,7 @@ class CupertinoTreemapBreadcrumbItem extends StatelessWidget {
       selected: isCurrent,
       enabled: enabled,
       child: CupertinoButton(
+        padding: padding,
         onPressed: enabled ? onPressed : null,
         child: AnimatedContainer(
           duration: MediaQuery.disableAnimationsOf(context)
@@ -103,15 +106,17 @@ class CupertinoTreemapBreadcrumbItem extends StatelessWidget {
           curve: animationCurve,
           decoration: BoxDecoration(
             border: Border(
-              bottom: BorderSide(
-                color: CupertinoDynamicColor.resolve(
-                  isCurrent
-                      ? indicatorColor ?? theme.primaryColor
-                      : inactiveIndicatorColor,
-                  context,
-                ),
-                width: indicatorWidth,
-              ),
+              bottom: indicatorWidth == 0
+                  ? BorderSide.none
+                  : BorderSide(
+                      color: CupertinoDynamicColor.resolve(
+                        isCurrent
+                            ? indicatorColor ?? theme.primaryColor
+                            : inactiveIndicatorColor,
+                        context,
+                      ),
+                      width: indicatorWidth,
+                    ),
             ),
           ),
           child: Text(
@@ -122,7 +127,9 @@ class CupertinoTreemapBreadcrumbItem extends StatelessWidget {
             style:
                 textStyle ??
                 theme.textTheme.textStyle.copyWith(
-                  color: enabled
+                  fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
+                  decoration: TextDecoration.none,
+                  color: enabled || isCurrent
                       ? theme.primaryColor
                       : CupertinoDynamicColor.resolve(
                           isCurrent
@@ -136,4 +143,31 @@ class CupertinoTreemapBreadcrumbItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A horizontal scale with its title above the bar, without scaling text.
+class CupertinoTreemapScaleLegend extends StatelessWidget {
+  const CupertinoTreemapScaleLegend({
+    super.key,
+    required this.title,
+    required this.child,
+  });
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: CupertinoTheme.of(context).textTheme.textStyle
+            .copyWith(fontSize: 12),
+      ),
+      const SizedBox(height: 4),
+      child,
+    ],
+  );
 }

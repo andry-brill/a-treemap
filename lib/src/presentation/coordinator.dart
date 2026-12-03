@@ -11,13 +11,14 @@ import '../model.dart';
 import 'actions.dart';
 import 'contracts.dart';
 import 'state.dart';
+import 'hidden_items_state.dart';
 
 /// The chart's single mutable owner and ordered computation pipeline. Source
-/// binding is an input operation; computed layouts never update the controller.
+/// binding is an input operation; hidden output uses a separate listenable.
 final class TreemapChartCoordinator<K> extends ChangeNotifier
     implements ValueListenable<TreemapPresentationState<K>>, TreemapActions<K> {
   TreemapChartCoordinator({
-    required TreemapNormalizedTree<K> tree,
+    required TreemapData<K> data,
     required TreemapController<K> controller,
     required TreemapLayoutConfig<K> layout,
     required TreemapInteractionConfig<K> interaction,
@@ -25,7 +26,7 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
     TreemapTooltipLayer<K>? tooltip,
   }) {
     configure(
-      tree: tree,
+      data: data,
       controller: controller,
       layout: layout,
       interaction: interaction,
@@ -33,7 +34,7 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
       tooltip: tooltip,
     );
     _value = _projector.project(
-      tree: tree,
+      data: data,
       target: null,
       frame: null,
       selectedEntries: _selected,
@@ -47,7 +48,10 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
   final TreemapPresentationProjector<K> _projector =
       TreemapPresentationProjector<K>();
   TreemapNormalizedTree<K>? _tree;
+  late TreemapData<K> _data;
+  bool _configured = false;
   late TreemapController<K> _controller;
+  late TreemapControllerAttachment<K> _attachment;
   late TreemapLayoutConfig<K> _layout;
   late TreemapInteractionConfig<K> _interaction;
   late TreemapSelectionConfig<K> _selection;
@@ -79,26 +83,48 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
   @override
   TreemapPresentationState<K> get value => _value;
   TreemapGeometrySnapshot<K>? get target => _target;
+  double get focusWeight {
+    if (_tree == null) return 0;
+    final focus = _controller.layoutFocus;
+    if (focus?.key.isAggregate == true) {
+      return focus!.aggregateMembers.fold(
+        0,
+        (sum, node) => sum + (_tree!.totals[node.key] ?? 0),
+      );
+    }
+    return _tree!.totals[focus?.key.sourceKey ?? _tree!.root.key] ?? 0;
+  }
 
   Set<TreemapKey<K>> get _selected => _selection.selected == null
       ? _controller.selectedEntries
       : _controlledSelection;
 
   void configure({
-    required TreemapNormalizedTree<K> tree,
+    required TreemapData<K> data,
     required TreemapController<K> controller,
     required TreemapLayoutConfig<K> layout,
     required TreemapInteractionConfig<K> interaction,
     required TreemapSelectionConfig<K> selection,
     TreemapTooltipLayer<K>? tooltip,
   }) {
+    final tree = data.tree;
+    final dataChanged = !_configured || !identical(_data, data);
+    final wasInvalid = _configured && _data.hasSevereIssues;
     final previousTree = _tree;
     final sourceChanged = !identical(previousTree, tree);
     final controllerChanged =
-        previousTree != null && !identical(_controller, controller);
+        _configured && !identical(_controller, controller);
     final controlledChanged =
-        previousTree == null ||
-        !setEquals(_selection.selected, selection.selected);
+        !_configured || !setEquals(_selection.selected, selection.selected);
+    if (!_configured || controllerChanged) {
+      // Claim the new controller before releasing the old one, so an invalid
+      // simultaneous attachment cannot partially transfer ownership.
+      final nextAttachment = TreemapControllerAttachment(controller);
+      if (_configured) _attachment.detach();
+      _attachment = nextAttachment;
+    }
+    _configured = true;
+    _data = data;
     _tree = tree;
     _controller = controller;
     _layout = layout;
@@ -110,6 +136,32 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
       _tooltipKey = null;
     }
     _tooltip = tooltip;
+    if (tree == null) {
+      if (dataChanged || controllerChanged || controlledChanged) {
+        _publicationGeneration++;
+        _scheduled = false;
+        _selectionProposal = selection.selected?.isNotEmpty == true
+            ? Set.unmodifiable(<TreemapKey<K>>{})
+            : null;
+        _controlledSelection = {};
+        _clearTransient();
+        _target = null;
+        _from = null;
+        _lastLayout = null;
+        _targetDetails = const {};
+        animationGeneration++;
+        _attachment.clearSource();
+        _value = _projector.project(data: data, target: null, frame: null);
+        _schedulePublication();
+      }
+      return;
+    }
+    if (wasInvalid) {
+      _publicationGeneration++;
+      _scheduled = false;
+      _selectionProposal = null;
+      _hoverClearPending = false;
+    }
     controller.synchronize(tree, notify: false);
     if (sourceChanged || controlledChanged) {
       final raw = selection.selected ?? const <Never>{};
@@ -168,14 +220,28 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
       parentHeaderHeight: parentHeaderHeight,
     );
     if (_lastLayout == input && _target != null) return _target!;
-    final next = TreemapLayoutRequest<K>(
-      tree: _tree!,
-      viewport: TreemapBounds.fromLTWH(0, 0, size.width, size.height),
-      config: input.layout,
-      focus: _controller.layoutFocus,
-      previous: _target,
-      parentHeaderHeight: input.parentHeaderHeight,
-    ).execute(_engine);
+    TreemapGeometrySnapshot<K> compute(Size viewportSize) =>
+        TreemapLayoutRequest<K>(
+          tree: _tree!,
+          viewport: TreemapBounds.fromLTWH(
+            0,
+            0,
+            viewportSize.width,
+            viewportSize.height,
+          ),
+          config: input.layout,
+          focus: _controller.layoutFocus,
+          previous: _target,
+          parentHeaderHeight: input.parentHeaderHeight,
+        ).execute(_engine);
+    final next = compute(size);
+    _attachment.publish(
+      TreemapHiddenItemsState(
+        items: next.hiddenItems,
+        focusWeight: focusWeight,
+        currentPath: next.path,
+      ),
+    );
     final previous = _target;
     if (!_sameGeometry(previous, next)) {
       _from = _value.displayedSnapshot ?? previous ?? next;
@@ -192,6 +258,7 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
   /// Animation only projects a displayed frame; source and target computations
   /// are reused. Identical completed frames retain their presentation identity.
   TreemapPresentationState<K> displayFrame(double progress) {
+    if (_data.hasSevereIssues) return _value;
     final target = _target!;
     final frame = TreemapGeometryTransition.lerp(
       _from ?? target,
@@ -199,7 +266,8 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
       progress,
     );
     final animating = progress < 1 && !identical(_from, target);
-    if (identical(_value.targetSnapshot, target) &&
+    if (identical(_value.data.tree, _data.tree) &&
+        identical(_value.targetSnapshot, target) &&
         identical(_value.displayedSnapshot, frame) &&
         _value.hoveredKey == _hoveredKey &&
         _value.keyboardFocusedKey == _keyboardKey &&
@@ -213,7 +281,7 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
       return _value;
     }
     _value = _projector.project(
-      tree: _tree!,
+      data: _data,
       target: target,
       frame: frame,
       selectedEntries: _selected,
@@ -386,7 +454,7 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
   }
 
   bool _validSelection(TreemapKey<K> key) => key.isSource
-      ? _tree!.nodes.containsKey(key.sourceKey)
+      ? (_tree?.nodes.containsKey(key.sourceKey) ?? false)
       : _isVisible(key) || _selected.contains(key);
 
   @override
@@ -550,6 +618,7 @@ final class TreemapChartCoordinator<K> extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
+    _attachment.detach();
     _publicationGeneration++;
     _tooltipTimer?.cancel();
     cancelPointer();

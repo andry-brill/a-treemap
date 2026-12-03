@@ -15,6 +15,8 @@ import 'actions.dart';
 @immutable
 final class TreemapPresentationState<K> {
   TreemapPresentationState._({
+    required this.data,
+    required Iterable<TreemapValidationIssue<K>> issues,
     required this.targetSnapshot,
     required this.displayedSnapshot,
     required this.focusKey,
@@ -30,14 +32,15 @@ final class TreemapPresentationState<K> {
     required this.targetDetails,
     required this.visibleLeafNodes,
     required Map<TreemapKey<K>, Set<TreemapVisualState>> states,
-  }) : currentPath = List.unmodifiable(currentPath),
+  }) : issues = List.unmodifiable(issues),
+       currentPath = List.unmodifiable(currentPath),
        selectedEntries = Set.unmodifiable(selectedEntries),
        states = Map.unmodifiable(states);
 
   /// Projects an already prepared source and optional layout. This uses the
   /// same projection as a chart, without creating or changing a controller.
   factory TreemapPresentationState.fromData({
-    required TreemapNormalizedTree<K> tree,
+    required TreemapData<K> data,
     TreemapGeometrySnapshot<K>? targetSnapshot,
     TreemapGeometrySnapshot<K>? displayedSnapshot,
     Iterable<TreemapKey<K>> selectedEntries = const [],
@@ -47,7 +50,7 @@ final class TreemapPresentationState<K> {
     bool interactionEnabled = true,
     bool isAnimating = false,
   }) => TreemapPresentationProjector<K>().project(
-    tree: tree,
+    data: data,
     target: targetSnapshot,
     frame: displayedSnapshot ?? targetSnapshot,
     selectedEntries: selectedEntries,
@@ -57,6 +60,13 @@ final class TreemapPresentationState<K> {
     interactionEnabled: interactionEnabled,
     isAnimating: isAnimating,
   );
+
+  /// Explicit omissions from the destination layout, never outgoing frames.
+  List<TreemapHiddenItem<K>> get hiddenItems =>
+      targetSnapshot?.hiddenItems ?? const [];
+
+  final TreemapData<K> data;
+  final List<TreemapValidationIssue<K>> issues;
 
   final TreemapGeometrySnapshot<K>? targetSnapshot;
   final TreemapGeometrySnapshot<K>? displayedSnapshot;
@@ -147,7 +157,7 @@ final class TreemapPresentationProjector<K> {
   ) => _geometryFor(snapshot).details;
 
   TreemapPresentationState<K> project({
-    required TreemapNormalizedTree<K> tree,
+    required TreemapData<K> data,
     required TreemapGeometrySnapshot<K>? target,
     required TreemapGeometrySnapshot<K>? frame,
     Iterable<TreemapKey<K>> selectedEntries = const [],
@@ -159,6 +169,16 @@ final class TreemapPresentationProjector<K> {
     List<TreemapPathEntry<K>>? currentPath,
     TreemapKey<K>? focusKey,
   }) {
+    final tree = data.tree;
+    if (data.hasSevereIssues) {
+      target = null;
+      frame = null;
+      selectedEntries = const [];
+      currentPath = const [];
+      focusKey = null;
+      interactionEnabled = false;
+      isAnimating = false;
+    }
     final targetView = _geometryFor(target);
     final frameView = _geometryFor(frame);
     TreemapKey<K>? visible(TreemapKey<K>? key) =>
@@ -168,11 +188,14 @@ final class TreemapPresentationProjector<K> {
     tooltipKey = visible(tooltipKey);
     final selection = Set<TreemapKey<K>>.unmodifiable(
       selectedEntries.where(
-        (key) => !key.isSource || tree.nodes.containsKey(key.sourceKey),
+        (key) =>
+            !key.isSource || (tree?.nodes.containsKey(key.sourceKey) ?? false),
       ),
     );
-    if (!identical(tree, _tree) || !identical(target, _target)) {
-      final global = tree.globalColorDomain;
+    if (_scales == null ||
+        !identical(tree, _tree) ||
+        !identical(target, _target)) {
+      final global = tree?.globalColorDomain;
       final visible = _extents(
         target?.visibleNodes.map((node) => node.node?.color ?? node.weight) ??
             const [],
@@ -190,18 +213,42 @@ final class TreemapPresentationProjector<K> {
         (target?.path.isNotEmpty == true
             ? target!.path
             : [
-                TreemapPathEntry(
-                  key: TreemapKey<K>.source(tree.root.key),
-                  label: tree.root.label,
-                  depth: 0,
-                ),
+                if (tree != null)
+                  TreemapPathEntry(
+                    key: TreemapKey<K>.source(tree.root.key),
+                    label: tree.root.label,
+                    depth: 0,
+                  ),
               ]);
     final hover = targetView.details[hoveredKey];
+    final effectiveFocus =
+        focusKey ??
+        target?.focusKey ??
+        (tree == null ? null : TreemapKey<K>.source(tree.root.key));
+    final issues = [
+      ...effectiveFocus?.isAggregate == true
+          ? data.issues
+          : data.issuesAt(effectiveFocus?.sourceKey),
+      if (!data.hasSevereIssues &&
+          target != null &&
+          !target.viewport.isEmpty &&
+          target.visibleNodes.isEmpty &&
+          target.hiddenItems.any((item) => item.weight > 0))
+        TreemapValidationIssue<K>(
+          code: TreemapValidationCode.allItemsHidden,
+          key: effectiveFocus?.sourceKey,
+          message: 'All items in the current view are hidden by the layout.',
+          correction:
+              'Increase the available space, reduce minimum tile sizes, '
+              'change the node strategy, or navigate to another view.',
+        ),
+    ];
     final state = TreemapPresentationState<K>._(
+      data: data,
+      issues: issues,
       targetSnapshot: target,
       displayedSnapshot: frame,
-      focusKey:
-          focusKey ?? target?.focusKey ?? TreemapKey<K>.source(tree.root.key),
+      focusKey: effectiveFocus,
       currentPath: path,
       selectedEntries: selection,
       hoveredKey: hoveredKey,

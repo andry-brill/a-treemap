@@ -103,7 +103,7 @@ Widget _chart(
     width: 400,
     height: 240,
     child: TreemapChart<String>(
-      tree: _tree,
+      data: TreemapData.fromTree(_tree),
       tiles: tiles,
       labels: labels,
       layout: layout,

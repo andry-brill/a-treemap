@@ -1,5 +1,6 @@
 import 'package:any_treemap/any_treemap.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/layout_strategies.dart';
 
 TreemapNode<String> _tree() => TreemapNode(
   key: 'root',
@@ -54,12 +55,12 @@ void main() {
     }
   });
 
-  for (final algorithm in TreemapLayoutAlgorithm.values) {
+  for (final algorithm in layoutStrategies) {
     test('$algorithm limits traversal without changing retained geometry', () {
       final root = _tree();
       final config = TreemapLayoutConfig<String>(
         policy: TreemapLayoutPolicy(
-          rootRule: TreemapLayoutRule(algorithm: algorithm),
+          rootRule: TreemapLayoutRule(strategy: algorithm),
         ),
         levelPadding: const TreemapInsets.all(4),
         innerSpacing: 2,
@@ -117,7 +118,7 @@ void main() {
         maxVisibleDepth: 1,
         policy: TreemapLayoutPolicy(
           byChildDepth: const {
-            2: TreemapLayoutRule(algorithm: TreemapLayoutAlgorithm.dice),
+            2: TreemapLayoutRule(strategy: TreemapLayoutStrategy<String>.dice()),
           },
           resolver: (context) {
             visited.add((context.parent.key, context.childDepth));
@@ -147,7 +148,7 @@ void main() {
     final root = TreemapNode<String>(
       key: 'root',
       children: [
-        TreemapNode(key: 'large', weight: 1000),
+        TreemapNode(key: 'large', weight: 70),
         TreemapNode(
           key: 'small-branch',
           children: [TreemapNode(key: 'hidden', weight: 2)],
@@ -158,9 +159,9 @@ void main() {
     const config = TreemapLayoutConfig<String>(
       maxVisibleDepth: 1,
       minimumWidth: 20,
-      minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+      nodeStrategy: TreemapNodeStrategy<String>.readable(),
       policy: TreemapLayoutPolicy(
-        rootRule: TreemapLayoutRule(algorithm: TreemapLayoutAlgorithm.dice),
+        rootRule: TreemapLayoutRule(strategy: TreemapLayoutStrategy<String>.dice()),
       ),
     );
     final engine = TreemapLayoutEngine<String>();
@@ -170,9 +171,8 @@ void main() {
       config: config,
     );
     final aggregate = snapshot.nodes.singleWhere((node) => node.isAggregate);
-    expect(aggregate.weight, 1003);
+    expect(aggregate.weight, 3);
     expect(aggregate.aggregateMembers.map((node) => node.key), [
-      'large',
       'small-branch',
       'small-leaf',
     ]);
@@ -189,10 +189,7 @@ void main() {
       config: config,
       focus: controller.layoutFocus,
     );
-    expect(
-      _keys(revealed),
-      unorderedEquals(['large', 'small-branch', 'small-leaf']),
-    );
+    expect(_keys(revealed), unorderedEquals(['small-branch', 'small-leaf']));
     expect(revealed.nodes.where((node) => node.isAggregate), isEmpty);
     expect(revealed.nodes.every((node) => node.depth == 2), isTrue);
     final deeper = engine.layout(

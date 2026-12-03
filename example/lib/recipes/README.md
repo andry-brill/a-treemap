@@ -12,10 +12,15 @@ application-owned examples, not exported package APIs:
 - [custom.dart](custom.dart): equivalent builders using only Flutter widgets,
   including explicit keyboard activation, focus indication and semantics.
 
-All examples require Dart 3.13+ / Flutter 3.47+ and `any_treemap: ^5.0.0`.
+All examples require Dart 3.13+ / Flutter 3.47+ and the current local `any_treemap` API.
 Copy the chosen recipe file into your application's `lib/recipes/` directory.
 You can customize any builder individually; no interface or global registration
 is required. Supply the correct app/theme ancestors for the chosen design system.
+
+The demos share **Appearance → Design**, defaulting to Material. Choose Cupertino
+for native chart chrome. Breadcrumb recipes use text emphasis without underlines.
+`MaterialTreemapScaleLegend` and `CupertinoTreemapScaleLegend` place a title above
+a horizontal legend; text wraps naturally without `FittedBox`.
 
 ## Shared chart
 
@@ -48,7 +53,7 @@ Widget recipeChart({
   required TreemapLegendPointerBuilder pointer,
   required TreemapTooltipContainerBuilder tooltip,
 }) => TreemapChart<String>(
-  tree: tree,
+  data: TreemapData.fromTree(tree),
   layout: const TreemapLayoutConfig(maxVisibleDepth: 1),
   tiles: TreemapTiles(appearance: TreemapAppearanceResolver(colorScale: scale)),
   labels: TreemapCanvasLabels(),
@@ -149,10 +154,10 @@ The custom button supports Tab traversal, Enter/Space activation, pointer clicks
 visible keyboard focus and a single accessibility label. Customize its explicit
 decoration and inherited text style to implement your own design language.
 
-## Runnable catalog
+## Runnable demos
 
-Select `appearance-material-recipe`, `appearance-cupertino-recipe`, or
-`appearance-custom-recipe` in the playground. The recipe selector is serialized
-as `presentation.recipe`. Change legend kind, brightness, text scale, RTL and
-reduced motion to compare behavior. Source files above are independent of the
-playground; copy them rather than importing example-package internals.
+Choose Sales, then change Appearance → Design. Toggle banded colors, dark theme,
+and shared RTL/text/reduced-motion Checks to compare behavior. Storage also uses
+native breadcrumbs. The custom Flutter-only recipe is reference-only, covered
+by `example/test/presentation_recipes_test.dart`. These files are independent of
+showcase settings; copy them instead of importing example-package internals.

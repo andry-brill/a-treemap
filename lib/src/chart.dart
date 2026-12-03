@@ -5,9 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'controller.dart';
+import 'layers/surrounding_layout.dart';
+import 'presentation/sizing.dart';
+import 'presentation/hidden_items_scope.dart';
 import 'interaction.dart';
 import 'layout.dart';
 import 'model.dart';
+import 'presentation/issues.dart';
 import 'presentation/context.dart';
 import 'presentation/contracts.dart';
 import 'presentation/coordinator.dart';
@@ -20,7 +24,9 @@ const _neutralTreemapLayout = TreemapLayoutConfig<Never>();
 class TreemapChart<K> extends StatefulWidget {
   const TreemapChart({
     super.key,
-    required this.tree,
+    required this.data,
+    this.nonSevereIssueBuilder,
+    this.severeIssueBuilder,
     required this.tiles,
     this.controller,
     this._layout = const TreemapLayoutConfig(),
@@ -29,6 +35,7 @@ class TreemapChart<K> extends StatefulWidget {
     this.selection,
     this.tooltip,
     this.surrounding,
+    this.sizing = const TreemapSizing.allocated(),
     this.semantics,
     this.transition,
     this.clipBehavior = Clip.none,
@@ -36,7 +43,13 @@ class TreemapChart<K> extends StatefulWidget {
     this.onPresentationChanged,
   });
 
-  final TreemapNormalizedTree<K> tree;
+  final TreemapData<K> data;
+
+  /// Defaults to centered enum names for empty, all-zero, or all-hidden views.
+  final TreemapIssueBuilder<K>? nonSevereIssueBuilder;
+
+  /// Defaults to text listing the distinct severe issue codes.
+  final TreemapIssueBuilder<K>? severeIssueBuilder;
   final TreemapTileLayer<K> tiles;
   final TreemapController<K>? controller;
   final TreemapLayoutConfig<K> _layout;
@@ -48,6 +61,7 @@ class TreemapChart<K> extends StatefulWidget {
   final TreemapSelectionConfig<K>? selection;
   final TreemapTooltipLayer<K>? tooltip;
   final TreemapSurroundingLayer<K>? surrounding;
+  final TreemapSizing sizing;
   final TreemapSemanticsLayer<K>? semantics;
   final TreemapTransitionSpec? transition;
   final Clip clipBehavior;
@@ -64,7 +78,7 @@ class TreemapChart<K> extends StatefulWidget {
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties
-      ..add(DiagnosticsProperty('tree', tree))
+      ..add(DiagnosticsProperty('data', data))
       ..add(DiagnosticsProperty('tiles', tiles))
       ..add(DiagnosticsProperty('controller', controller))
       ..add(DiagnosticsProperty('layout', layout))
@@ -76,19 +90,36 @@ final class _TreemapChartState<K> extends State<TreemapChart<K>> {
   late TreemapController<K> _controller;
   late bool _ownsController;
   late final TreemapChartCoordinator<K> _coordinator;
+  final GlobalKey _viewportKey = GlobalKey(debugLabel: 'Treemap viewport');
+  bool _coordinatorReady = false;
+  Object? _coordinatorError;
+  StackTrace? _coordinatorErrorStack;
 
   @override
   void initState() {
     super.initState();
     _installController();
-    _coordinator = TreemapChartCoordinator(
-      tree: widget.tree,
-      controller: _controller,
-      layout: widget.layout,
-      interaction: widget.interaction,
-      selection: widget.selection ?? TreemapSelectionConfig<K>(),
-      tooltip: widget.tooltip,
-    )..onChanged = ((state) => widget.onPresentationChanged?.call(state));
+    _createCoordinator();
+  }
+
+  void _createCoordinator() {
+    try {
+      _coordinator = TreemapChartCoordinator(
+        data: widget.data,
+        controller: _controller,
+        layout: widget.layout,
+        interaction: widget.interaction,
+        selection: widget.selection ?? TreemapSelectionConfig<K>(),
+        tooltip: widget.tooltip,
+      )..onChanged = ((state) => widget.onPresentationChanged?.call(state));
+      _coordinatorReady = true;
+      _coordinatorError = null;
+    } catch (error, stack) {
+      // Report attachment errors from build, where Flutter can retain a valid
+      // element lifecycle and clean up this chart's listeners normally.
+      _coordinatorError = error;
+      _coordinatorErrorStack = stack;
+    }
   }
 
   void _installController() {
@@ -105,8 +136,12 @@ final class _TreemapChartState<K> extends State<TreemapChart<K>> {
       if (_ownsController) _controller.dispose();
       _installController();
     }
+    if (!_coordinatorReady) {
+      _createCoordinator();
+      return;
+    }
     _coordinator.configure(
-      tree: widget.tree,
+      data: widget.data,
       controller: _controller,
       layout: widget.layout,
       interaction: widget.interaction,
@@ -122,33 +157,48 @@ final class _TreemapChartState<K> extends State<TreemapChart<K>> {
   @override
   void dispose() {
     _controller.removeListener(_handleControllerChanged);
-    _coordinator.dispose();
+    if (_coordinatorReady) _coordinator.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_coordinatorError case final error?) {
+      Error.throwWithStackTrace(error, _coordinatorErrorStack!);
+    }
     final viewport = _TreemapViewport<K>(
+      key: _viewportKey,
       chart: widget,
       coordinator: _coordinator,
     );
     return TreemapPresentationScope<K>(
       presentation: _coordinator,
       actions: _coordinator,
-      child: Builder(
-        builder: (context) {
-          final presentation = TreemapPresentationScope.of<K>(context);
-          final visual = TreemapVisualContext<K>(
-            presentation: presentation,
-            actions: _coordinator,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            tileAppearance: widget.tiles.appearance,
-          );
-          return widget.surrounding?.wrap(context, viewport, visual) ??
-              viewport;
-        },
+      child: HiddenItemsScope<K>(
+        notifier: _controller.hiddenItems,
+        child: Builder(
+          builder: (context) {
+            final presentation = TreemapPresentationScope.of<K>(context);
+            final visual = TreemapVisualContext<K>(
+              presentation: presentation,
+              actions: _coordinator,
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              tileAppearance: widget.tiles.appearance,
+            );
+            return widget.surrounding?.wrap(
+                  context,
+                  viewport,
+                  visual,
+                  sizing: widget.sizing,
+                ) ??
+                TreemapSurroundingLayout(
+                  treemap: viewport,
+                  sizing: widget.sizing,
+                );
+          },
+        ),
       ),
     );
   }
@@ -157,7 +207,11 @@ final class _TreemapChartState<K> extends State<TreemapChart<K>> {
 /// Flutter adapter: constraints and animation progress flow into the owner;
 /// pointer/key events enter its command boundary; output flows into layers.
 final class _TreemapViewport<K> extends StatefulWidget {
-  const _TreemapViewport({required this.chart, required this.coordinator});
+  const _TreemapViewport({
+    super.key,
+    required this.chart,
+    required this.coordinator,
+  });
   final TreemapChart<K> chart;
   final TreemapChartCoordinator<K> coordinator;
   @override
@@ -204,6 +258,9 @@ final class _TreemapViewportState<K> extends State<_TreemapViewport<K>> {
         ]);
       }
       final owner = widget.coordinator;
+      if (widget.chart.data.hasSevereIssues) {
+        return _buildFrame(context, owner.value);
+      }
       final labels = widget.chart.labels;
       final parentHeaderHeight = labels?.resolveParentHeaderHeight(context);
       owner.resolveTarget(
@@ -213,7 +270,7 @@ final class _TreemapViewportState<K> extends State<_TreemapViewport<K>> {
       final media = MediaQuery.of(context);
       final reduceMotion =
           media.disableAnimations || media.accessibleNavigation;
-      return TweenAnimationBuilder<double>(
+      final plot = TweenAnimationBuilder<double>(
         key: ValueKey(owner.animationGeneration),
         tween: Tween(begin: 0, end: 1),
         duration: reduceMotion
@@ -225,12 +282,34 @@ final class _TreemapViewportState<K> extends State<_TreemapViewport<K>> {
           child: _buildFrame(context, owner.displayFrame(progress)),
         ),
       );
+      return plot;
     },
   );
 
   Widget _buildFrame(BuildContext context, TreemapPresentationState<K> state) {
     final chart = widget.chart;
     final owner = widget.coordinator;
+    if (state.data.hasSevereIssues) {
+      return SizedBox.expand(
+        child: Center(
+          child: (chart.severeIssueBuilder ?? defaultSevereIssueBuilder<K>)(
+            context,
+            state.data.severeIssues,
+          ),
+        ),
+      );
+    }
+    if (state.issues.any((issue) => !issue.isSevere)) {
+      return SizedBox.expand(
+        child: Center(
+          child:
+              (chart.nonSevereIssueBuilder ?? defaultNonSevereIssueBuilder<K>)(
+                context,
+                state.issues,
+              ),
+        ),
+      );
+    }
     if (state.targetSnapshot!.nodes.isEmpty) return const SizedBox.shrink();
     var visual = TreemapVisualContext<K>(
       presentation: state,

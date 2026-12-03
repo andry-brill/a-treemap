@@ -89,7 +89,7 @@ Widget _chart(
     width: size.width,
     height: size.height,
     child: TreemapChart<String>(
-      tree: tree ?? _tree,
+      data: TreemapData.fromTree(tree ?? _tree),
       tiles: tiles,
       labels: labels,
       layout: layout,
@@ -258,9 +258,9 @@ void main() {
           TreemapCanvasLabels(
             config: _config.copyWith(
               spacing: 80,
-              linesBuilder: (_, _, _, _) => const [
-                TreemapCanvasLabelLine(text: 'Title', style: _title),
-              ].take(count),
+              linesBuilder: (_, _, _, _) =>
+                  const [TreemapCanvasLabelLine(text: 'Title', style: _title)]
+                      .take(count),
             ),
           ),
         ),
@@ -467,9 +467,12 @@ void main() {
         textDirection: TextDirection.rtl,
         textScaler: TextScaler.linear(1.2),
       );
-      final height = _labelsPainter(
-        tester,
-      ).prepare().entries.single.painter.height;
+      final height = _labelsPainter(tester)
+          .prepare()
+          .entries
+          .single
+          .painter
+          .height;
       expect(height, greaterThan(20));
       _expectBoth(tester, Rect.fromLTWH(0, height, 100, 200 - height));
       final rtl = _textPainter(tester).entries.single.painter;
@@ -572,7 +575,7 @@ void main() {
           ),
           layout: const TreemapLayoutConfig(
             minimumHeight: 90,
-            minimumNodePolicy: TreemapMinimumNodePolicy.hide,
+            nodeStrategy: TreemapNodeStrategy<String>.hideSmall(),
           ),
         ),
       );
@@ -695,10 +698,12 @@ void main() {
         tree: tree,
         layout: const TreemapLayoutConfig(
           policy: TreemapLayoutPolicy(
-            rootRule: TreemapLayoutRule(algorithm: TreemapLayoutAlgorithm.dice),
+            rootRule: TreemapLayoutRule(
+              strategy: TreemapLayoutStrategy<String>.dice(),
+            ),
           ),
           minimumWidth: 30,
-          minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+          nodeStrategy: TreemapNodeStrategy<String>.readable(),
         ),
       ),
     );

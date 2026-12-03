@@ -41,21 +41,13 @@ TreemapNode<String> _tree() => TreemapNode(
   ],
 );
 
-TreemapNode<String> _manyLeaves(int count) => TreemapNode(
-  key: 'root',
-  children: [
-    for (var index = 0; index < count; index++)
-      TreemapNode(key: 'leaf-$index', weight: 1),
-  ],
-);
-
 void main() {
   testWidgets('core chart renders only the explicitly supplied tile layer', (
     tester,
   ) async {
     final tiles = _RecordingTiles();
     final chart = TreemapChart<String>(
-      tree: TreemapNormalizer.normalize(_tree()),
+      data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
       tiles: tiles,
     );
 
@@ -103,7 +95,7 @@ void main() {
             width: 300,
             height: 200,
             child: TreemapChart<String>(
-              tree: TreemapNormalizer.normalize(_tree()),
+              data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
               tiles: const TreemapNoopTileLayer(),
               onPresentationChanged: (presentation) =>
                   snapshot = presentation.targetSnapshot!,
@@ -128,7 +120,7 @@ void main() {
             width: 300,
             height: 200,
             child: TreemapChart<String>(
-              tree: TreemapNormalizer.normalize(_tree()),
+              data: TreemapData.fromTree(TreemapNormalizer.normalize(_tree())),
               tiles: const TreemapNoopTileLayer(),
               labels: TreemapWidgetLabels(
                 builder: (context, details, states) => CustomPaint(
@@ -162,12 +154,25 @@ void main() {
               width: 180,
               height: 80,
               child: TreemapChart<String>(
-                tree: TreemapNormalizer.normalize(_manyLeaves(12)),
+                data: TreemapData.fromTree(
+                  TreemapNormalizer.normalize(
+                    TreemapNode<String>(
+                      key: 'root',
+                      children: [
+                        for (final entry in [70.0, 25.0, 3.0, 2.0].indexed)
+                          TreemapNode(
+                            key: 'leaf-${entry.$1}',
+                            weight: entry.$2,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
                 tiles: const TreemapNoopTileLayer(),
                 layout: TreemapLayoutConfig(
-                  minimumWidth: 60,
+                  minimumWidth: 40,
                   minimumHeight: 30,
-                  minimumNodePolicy: TreemapMinimumNodePolicy.aggregate,
+                  nodeStrategy: const TreemapNodeStrategy<String>.readable(),
                 ),
                 onPresentationChanged: (presentation) =>
                     snapshot = presentation.targetSnapshot!,
@@ -179,6 +184,12 @@ void main() {
     );
 
     expect(snapshot!.nodes.any((node) => node.isAggregate), isTrue);
+    expect(
+      snapshot!.nodes.every(
+        (node) => node.bounds.width >= 40 && node.bounds.height >= 30,
+      ),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 }

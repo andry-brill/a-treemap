@@ -16,7 +16,8 @@ TreemapNormalizedTree<String> _tree(List<double> weights) =>
     );
 
 TreemapLayoutConfig<String> _config({
-  TreemapLayoutStrategy<String> strategy = const TreemapLayoutStrategy<String>.dice(),
+  TreemapLayoutStrategy<String> strategy =
+      const TreemapLayoutStrategy<String>.dice(),
   double width = 0,
   double height = 0,
   double area = 0,
@@ -91,7 +92,9 @@ void main() {
       final config = _config(
         strategy: strategy,
         width: strategy == const TreemapLayoutStrategy<String>.dice() ? 20 : 0,
-        height: strategy == const TreemapLayoutStrategy<String>.slice() ? 20 : 0,
+        height: strategy == const TreemapLayoutStrategy<String>.slice()
+            ? 20
+            : 0,
       );
       final snapshot = TreemapLayoutEngine<String>().layout(
         tree: _tree([70, 25, 3, 2]),
@@ -112,7 +115,11 @@ void main() {
 
   for (final config in [
     _config(width: 20, height: 80),
-    _config(strategy: const TreemapLayoutStrategy<String>.slice(), width: 80, height: 20),
+    _config(
+      strategy: const TreemapLayoutStrategy<String>.slice(),
+      width: 80,
+      height: 20,
+    ),
     _config(area: 2000),
   ]) {
     test('enforces combined dimensions or area: $config', () {
@@ -250,10 +257,7 @@ void main() {
       focus: controller.layoutFocus,
     );
     final other = run().nodes.singleWhere((node) => node.isAggregate);
-    controller.revealAggregate(
-      other.key,
-      memberKeys: other.aggregateMembers.map((node) => node.key),
-    );
+    controller.revealAggregate(other.key);
     final revealed = run();
     expect(revealed.nodes.map((node) => node.key.sourceKey), ['n1']);
     expect(revealed.hiddenItems.map((item) => item.node.key), ['n2', 'n3']);

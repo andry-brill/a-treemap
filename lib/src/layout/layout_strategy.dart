@@ -79,16 +79,42 @@ final class _ResquarifiedLayout<K> extends _BuiltinLayout<K>
     final previous = input.previous;
     if (previous == null) return items;
     items.sort((a, b) {
-      final ar = previous.index[a.key]?.bounds;
-      final br = previous.index[b.key]?.bounds;
+      TreemapGeometryNode<K>? prior(TreemapLayoutItem<K> item) {
+        final node = previous.index[item.key];
+        final focus = previous.focusKey;
+        final parent = node?.parentKey ?? (focus?.aggregateParent ?? focus);
+        return input.parentKey == null ||
+                parent == null ||
+                input.parentKey == parent
+            ? node
+            : null;
+      }
+
+      final ar = prior(a)?.bounds;
+      final br = prior(b)?.bounds;
       if (ar == null && br == null) {
         return a.sourceIndex.compareTo(b.sourceIndex);
       }
       if (ar == null) return 1;
       if (br == null) return -1;
-      final row = ar.top.compareTo(br.top);
+      if (previous.hasLogicalOrder) {
+        return previous.logicalOrder[a.key]!.compareTo(
+          previous.logicalOrder[b.key]!,
+        );
+      }
+      final bottom =
+          input.direction == TreemapLayoutDirection.bottomLeft ||
+          input.direction == TreemapLayoutDirection.bottomRight;
+      final right =
+          input.direction == TreemapLayoutDirection.topRight ||
+          input.direction == TreemapLayoutDirection.bottomRight;
+      final row = bottom
+          ? br.bottom.compareTo(ar.bottom)
+          : ar.top.compareTo(br.top);
       if (row != 0) return row;
-      final column = ar.left.compareTo(br.left);
+      final column = right
+          ? br.right.compareTo(ar.right)
+          : ar.left.compareTo(br.left);
       return column != 0 ? column : a.sourceIndex.compareTo(b.sourceIndex);
     });
     return items;
@@ -166,22 +192,46 @@ final class _BinaryCountLayout<K> extends _BuiltinLayout<K> {
 }
 
 abstract final class _LayoutAlgorithms {
+  // Scaling all weights by a common factor preserves shares and bounds sums.
+  static List<TreemapLayoutItem<K>> _normalized<K>(
+    List<TreemapLayoutItem<K>> items,
+  ) {
+    final largest = items.fold<double>(
+      0,
+      (w, item) => math.max(w, item.weight),
+    );
+    if (largest == 0) return items;
+    return [
+      for (final item in items)
+        TreemapLayoutItem(
+          key: item.key,
+          weight: item.weight / largest,
+          sourceIndex: item.sourceIndex,
+          node: item.node,
+        ),
+    ];
+  }
+
   static Map<TreemapKey<K>, TreemapBounds> _stack<K>(
     List<TreemapLayoutItem<K>> items,
     TreemapBounds bounds, {
     required bool vertical,
   }) {
+    items = _normalized(items);
     final total = items.fold<double>(0, (sum, item) => sum + item.weight);
     final result = <TreemapKey<K>, TreemapBounds>{};
+    final lastPositive = items.lastIndexWhere((item) => item.weight > 0);
     var cursor = vertical ? bounds.top : bounds.left;
     for (final entry in items.indexed) {
       final item = entry.$2;
-      final isLast = entry.$1 == items.length - 1;
+      final isLast = entry.$1 == lastPositive;
       final extent = total <= 0
           ? 0
-          : (vertical ? bounds.height : bounds.width) * item.weight / total;
+          : (vertical ? bounds.height : bounds.width) * (item.weight / total);
       if (vertical) {
-        final bottom = isLast ? bounds.bottom : cursor + extent;
+        final bottom = isLast
+            ? bounds.bottom
+            : math.min(bounds.bottom, cursor + extent);
         result[item.key] = TreemapBounds.fromLTWH(
           bounds.left,
           cursor,
@@ -190,7 +240,9 @@ abstract final class _LayoutAlgorithms {
         );
         cursor = bottom;
       } else {
-        final right = isLast ? bounds.right : cursor + extent;
+        final right = isLast
+            ? bounds.right
+            : math.min(bounds.right, cursor + extent);
         result[item.key] = TreemapBounds.fromLTWH(
           cursor,
           bounds.top,
@@ -208,106 +260,82 @@ abstract final class _LayoutAlgorithms {
     TreemapBounds bounds, {
     bool? fixedHorizontal,
   }) {
-    final result = <TreemapKey<K>, TreemapBounds>{};
+    items = _normalized(items);
+    final zero = TreemapBounds.fromLTWH(bounds.right, bounds.bottom, 0, 0);
+    final result = {for (final item in items) item.key: zero};
     final positive = items.where((item) => item.weight > 0).toList();
-    for (final item in items.where((item) => item.weight <= 0)) {
-      result[item.key] = TreemapBounds.fromLTWH(
-        bounds.right,
-        bounds.bottom,
-        0,
-        0,
-      );
+    final remainingWeight = List<double>.filled(positive.length + 1, 0);
+    for (var i = positive.length - 1; i >= 0; i--) {
+      remainingWeight[i] = remainingWeight[i + 1] + positive[i].weight;
     }
-    if (positive.isEmpty || bounds.isEmpty) return result;
-    final total = positive.fold<double>(0, (sum, item) => sum + item.weight);
-    final scale = bounds.area / total;
-    var remaining = bounds;
-    var index = 0;
+    var remaining = bounds, index = 0;
     while (index < positive.length && !remaining.isEmpty) {
       final horizontal = fixedHorizontal ?? remaining.width >= remaining.height;
       final side = horizontal ? remaining.height : remaining.width;
-      final row = <TreemapLayoutItem<K>>[positive[index++]];
-      var currentWorst = _worst(row, side, scale);
+      final extent = horizontal ? remaining.width : remaining.height;
+      final start = index;
+      final total = remainingWeight[start];
+      var sum = positive[index++].weight, minimum = sum, maximum = sum;
+      double score(double weight, double low, double high) {
+        final thickness = extent * (weight / total);
+        if (thickness == 0) return double.infinity;
+        return math.max(
+          (side / thickness) * (high / weight),
+          (thickness / side) * (weight / low),
+        );
+      }
+
+      var worst = score(sum, minimum, maximum);
       while (index < positive.length) {
-        final candidate = [...row, positive[index]];
-        final nextWorst = _worst(candidate, side, scale);
-        if (nextWorst > currentWorst) break;
-        row.add(positive[index++]);
-        currentWorst = nextWorst;
+        final w = positive[index].weight;
+        final next = score(sum + w, math.min(minimum, w), math.max(maximum, w));
+        if (next > worst) break;
+        sum += w;
+        minimum = math.min(minimum, w);
+        maximum = math.max(maximum, w);
+        worst = next;
+        index++;
       }
-      final rowWeight = row.fold<double>(0, (sum, item) => sum + item.weight);
-      final rowArea = rowWeight * scale;
-      if (horizontal) {
-        final columnWidth = remaining.height == 0
-            ? 0.0
-            : rowArea / remaining.height;
-        var y = remaining.top;
-        for (final entry in row.indexed) {
-          final item = entry.$2;
-          final height = entry.$1 == row.length - 1
-              ? remaining.bottom - y
-              : (item.weight * scale) / math.max(columnWidth, 1e-300);
-          result[item.key] = TreemapBounds.fromLTWH(
-            remaining.left,
-            y,
-            columnWidth,
-            math.max(0.0, height),
-          );
-          y += height;
-        }
-        remaining = TreemapBounds.fromLTWH(
-          remaining.left + columnWidth,
-          remaining.top,
-          math.max(0.0, remaining.width - columnWidth),
-          remaining.height,
-        );
-      } else {
-        final rowHeight = remaining.width == 0
-            ? 0.0
-            : rowArea / remaining.width;
-        var x = remaining.left;
-        for (final entry in row.indexed) {
-          final item = entry.$2;
-          final width = entry.$1 == row.length - 1
-              ? remaining.right - x
-              : (item.weight * scale) / math.max(rowHeight, 1e-300);
-          result[item.key] = TreemapBounds.fromLTWH(
-            x,
-            remaining.top,
-            math.max(0.0, width),
-            rowHeight,
-          );
-          x += width;
-        }
-        remaining = TreemapBounds.fromLTWH(
-          remaining.left,
-          remaining.top + rowHeight,
-          remaining.width,
-          math.max(0, remaining.height - rowHeight),
-        );
+      final thickness = index == positive.length
+          ? extent
+          : extent * (sum / total).clamp(0.0, 1.0);
+      var cursor = horizontal ? remaining.top : remaining.left;
+      final end = horizontal ? remaining.bottom : remaining.right;
+      for (var j = start; j < index; j++) {
+        final item = positive[j];
+        final next = j == index - 1
+            ? end
+            : math.min(end, cursor + side * (item.weight / sum));
+        result[item.key] = horizontal
+            ? TreemapBounds.fromLTWH(
+                remaining.left,
+                cursor,
+                thickness,
+                next - cursor,
+              )
+            : TreemapBounds.fromLTWH(
+                cursor,
+                remaining.top,
+                next - cursor,
+                thickness,
+              );
+        cursor = next;
       }
+      remaining = horizontal
+          ? TreemapBounds.fromLTWH(
+              remaining.left + thickness,
+              remaining.top,
+              math.max(0, remaining.width - thickness),
+              remaining.height,
+            )
+          : TreemapBounds.fromLTWH(
+              remaining.left,
+              remaining.top + thickness,
+              remaining.width,
+              math.max(0, remaining.height - thickness),
+            );
     }
     return result;
-  }
-
-  static double _worst<K>(
-    List<TreemapLayoutItem<K>> row,
-    double side,
-    double scale,
-  ) {
-    final weights = row.map((item) => item.weight).where((value) => value > 0);
-    final sum = weights.fold<double>(0, (a, b) => a + b);
-    final minWeight = weights.fold<double>(double.infinity, math.min);
-    final maxWeight = weights.fold<double>(0, math.max);
-    if (sum == 0 || side == 0 || minWeight == double.infinity) {
-      return double.infinity;
-    }
-    final area = sum * scale;
-    final sideSquared = side * side;
-    return math.max(
-      sideSquared * maxWeight * scale / (area * area),
-      (area * area) / (sideSquared * minWeight * scale),
-    );
   }
 
   static Map<TreemapKey<K>, TreemapBounds> _binary<K>(
@@ -317,6 +345,13 @@ abstract final class _LayoutAlgorithms {
     required TreemapAxis squareSplitAxis,
   }) {
     final result = <TreemapKey<K>, TreemapBounds>{};
+    items = _normalized(items);
+    if (items.isEmpty || items.every((item) => item.weight == 0)) {
+      return {
+        for (final item in items)
+          item.key: TreemapBounds.fromLTWH(bounds.left, bounds.top, 0, 0),
+      };
+    }
     final work = <({List<TreemapLayoutItem<K>> items, TreemapBounds bounds})>[
       (items: items, bounds: bounds),
     ];

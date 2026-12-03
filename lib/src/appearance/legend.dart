@@ -37,13 +37,27 @@ typedef TreemapLegendItemBuilder = Widget Function(
   Widget label,
 );
 
+/// Logical low-to-high paint stops, including repeated stops at band boundaries.
+final class TreemapLegendBarData {
+  TreemapLegendBarData({
+    required Iterable<Color> colors,
+    required Iterable<double> stops,
+    required this.direction,
+    required this.textDirection,
+  }) : colors = List.unmodifiable(colors),
+       stops = List.unmodifiable(stops);
+  final List<Color> colors;
+  final List<double> stops;
+  final Axis direction;
+  final TextDirection textDirection;
+}
+
 /// Builds the color bar for sampled colors and the configured axis.
 ///
 /// The default builder returns a configurable [TreemapLegendBar].
 typedef TreemapLegendBarBuilder = Widget Function(
   BuildContext context,
-  List<Color> colors,
-  Axis direction,
+  TreemapLegendBarData data,
 );
 
 /// Builds the marker for the current value on a color bar.
@@ -63,9 +77,13 @@ Widget _buildTreemapLegendItem(
 
 Widget _buildTreemapLegendBar(
   BuildContext context,
-  List<Color> colors,
-  Axis direction,
-) => TreemapLegendBar(colors: colors, direction: direction);
+  TreemapLegendBarData data,
+) => TreemapLegendBar(
+  colors: data.colors,
+  stops: data.stops,
+  direction: data.direction,
+  textDirection: data.textDirection,
+);
 
 Widget _buildTreemapLegendPointer(
   BuildContext context,

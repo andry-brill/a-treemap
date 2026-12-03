@@ -1,6 +1,10 @@
 import 'dart:collection';
 
 import 'package:flutter/scheduler.dart';
+
+import '../painters/text_layout_cache.dart';
+import '../appearance/color_scale.dart';
+
 import 'package:flutter/widgets.dart';
 
 import '../appearance/resolver.dart';
@@ -20,6 +24,7 @@ final class TreemapVisualContext<K> {
     required this.textDirection,
     required this.textScaler,
     this.tileAppearance,
+    this.textLayoutCache,
   }) : _contentBounds = const {},
        _resources = _TreemapFrameResources<K>();
 
@@ -31,6 +36,7 @@ final class TreemapVisualContext<K> {
       textDirection = source.textDirection,
       textScaler = source.textScaler,
       tileAppearance = source.tileAppearance,
+      textLayoutCache = source.textLayoutCache,
       _resources = source._resources,
       _contentBounds = Map.unmodifiable(bounds);
 
@@ -38,6 +44,7 @@ final class TreemapVisualContext<K> {
   final TreemapActions<K> actions;
   final TextDirection textDirection;
   final TextScaler textScaler;
+  final TreemapTextLayoutCache? textLayoutCache;
 
   /// Background source declared by the tile layer, independent of build order.
   /// Standalone compositions forward their tile layer's source here. Resources
@@ -127,15 +134,58 @@ final class _TreemapFrameResources<K> {
   ) {
     Map<TreemapKey<K>, TreemapAppearance> resolve() {
       final scale = state.resolveColorScale(resolver.colorScale);
-      return Map.unmodifiable({
-        for (final entry in state.details.entries)
-          entry.key: resolver.resolve(
+      final snapshot = state.displayedSnapshot;
+      if (resolver.nodeStyleResolver != null || snapshot == null) {
+        return Map.unmodifiable({
+          for (final e in state.details.entries)
+            e.key: resolver.resolve(
+              context,
+              e.value,
+              state.statesFor(e.key),
+              resolvedScale: scale,
+            ),
+        });
+      }
+      final byResolver = _localAppearances[snapshot] ??= Expando<Object>();
+      final previous = byResolver[resolver] as _LocalAppearances<K>?;
+      final old = previous?.state;
+      final reuse =
+          previous != null &&
+          identical(previous.scale, scale) &&
+          identical(previous.state.data.tree, state.data.tree) &&
+          old!.interactionEnabled == state.interactionEnabled;
+      final changed = reuse
+          ? <TreemapKey<K>>{
+              if (old.hoveredKey != state.hoveredKey) ...[
+                ?old.hoveredKey,
+                ?state.hoveredKey,
+              ],
+              if (old.keyboardFocusedKey != state.keyboardFocusedKey) ...[
+                ?old.keyboardFocusedKey,
+                ?state.keyboardFocusedKey,
+              ],
+              ...old.selectedEntries.difference(state.selectedEntries),
+              ...state.selectedEntries.difference(old.selectedEntries),
+            }
+          : state.details.keys;
+      if (reuse && changed.isEmpty) return previous.values;
+      final next = reuse
+          ? Map.of(previous.values)
+          : <TreemapKey<K>, TreemapAppearance>{};
+      for (final key in changed) {
+        final details = state.details[key];
+        if (details != null) {
+          next[key] = resolver.resolve(
             context,
-            entry.value,
-            state.statesFor(entry.key),
+            details,
+            state.statesFor(key),
             resolvedScale: scale,
-          ),
-      });
+          );
+        }
+      }
+      final result = UnmodifiableMapView(next);
+      byResolver[resolver] = _LocalAppearances(state, scale, result);
+      return result;
     }
 
     final binding = SchedulerBinding.instance;
@@ -163,4 +213,13 @@ final class TreemapTooltipContext<K> {
   const TreemapTooltipContext({required this.details, required this.visual});
   final TreemapNodeDetails<K> details;
   final TreemapVisualContext<K> visual;
+}
+
+final _localAppearances = Expando<Expando<Object>>();
+
+final class _LocalAppearances<K> {
+  _LocalAppearances(this.state, this.scale, this.values);
+  final TreemapPresentationState<K> state;
+  final TreemapColorScale scale;
+  final Map<TreemapKey<K>, TreemapAppearance> values;
 }

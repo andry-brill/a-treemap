@@ -325,10 +325,7 @@ void main() {
       final aggregate = aggregated.visibleNodes.singleWhere(
         (node) => node.isAggregate,
       );
-      controller.revealAggregate(
-        aggregate.key,
-        memberKeys: aggregate.aggregateMembers.map((node) => node.key),
-      );
+      controller.revealAggregate(aggregate.key);
       presentation = TreemapPresentationState.fromData(
         data: TreemapData.fromTree(TreemapNormalizer.normalize(root)),
         targetSnapshot: layout(const TreemapNodeStrategy<String>.readable()),

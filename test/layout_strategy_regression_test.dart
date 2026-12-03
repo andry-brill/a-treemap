@@ -48,7 +48,7 @@ Object _encode(TreemapGeometrySnapshot<String> snapshot) => {
   'hidden': snapshot.hiddenItems.map((item) => item.node.key).toList(),
 };
 void main() {
-  test('layout strategies preserve captured pre-migration geometry', () {
+  test('layout strategies match reviewed geometry', () {
     final actual = <String, Object>{};
     for (final algorithm in layoutStrategies) {
       for (final axis in TreemapAxis.values) {

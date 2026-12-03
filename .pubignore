@@ -8,3 +8,5 @@ pubspec.lock
 example/pubspec.lock
 AGENTS.md
 README_TEMPLATE.md
+benchmark/results/
+example/test/failures/

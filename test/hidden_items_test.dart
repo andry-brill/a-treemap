@@ -554,10 +554,7 @@ void main() {
       final aggregate = output!.targetSnapshot!.nodes.singleWhere(
         (node) => node.isAggregate,
       );
-      controller.revealAggregate(
-        aggregate.key,
-        memberKeys: aggregate.aggregateMembers.map((node) => node.key),
-      );
+      controller.revealAggregate(aggregate.key);
       await tester.pumpAndSettle();
       expect(controller.hiddenItems.value.focusWeight, 28);
       expect(controller.hiddenItems.value.totalWeight, 3);

@@ -44,7 +44,9 @@ final class TreemapNodeStrategyContext<K> {
     required this.minimumHeight,
     required this.minimumArea,
     required this._proportional,
+    required this._splitVertically,
     required this._preview,
+    required this._countPreviews,
   }) : items = List.unmodifiable(items);
 
   final List<TreemapLayoutItem<K>> items;
@@ -55,7 +57,12 @@ final class TreemapNodeStrategyContext<K> {
   final double minimumWidth;
   final double minimumHeight;
   final double minimumArea;
+  final int Function() _countPreviews;
+
+  /// Number of distinct full layouts evaluated so far in this invocation.
+  int get previewCount => _countPreviews();
   final bool _proportional;
+  final bool? _splitVertically;
   final TreemapNodePreview<K> Function(
     Map<TreemapKey<K>, TreemapNodeDisposition>,
   )
@@ -96,11 +103,34 @@ final class TreemapNodeStrategyContext<K> {
       total += weight;
       if (members.contains(item.key)) grouped += weight;
     }
-    final required = math.max(minimumWidth * minimumHeight, minimumArea);
-    final upperArea = bounds.area * (grouped / total);
-    if (!upperArea.isFinite || !required.isFinite) return true;
-    final tolerance = math.max(1.0, math.max(upperArea, required)) * 1e-9;
-    return upperArea + tolerance >= required;
+    return _shareCanFit(grouped / total);
+  }
+
+  bool _shareCanFit(double share) {
+    if (!_proportional) return true;
+    bool sufficient(double actual, double required) =>
+        !actual.isFinite ||
+        actual + math.max(1.0, math.max(actual, required)) * 1e-9 >= required;
+    if (!sufficient(bounds.width, minimumWidth) ||
+        !sufficient(bounds.height, minimumHeight)) {
+      return false;
+    }
+    if (_splitVertically == true &&
+        !sufficient(bounds.height * share, minimumHeight)) {
+      return false;
+    }
+    if (_splitVertically == false &&
+        !sufficient(bounds.width * share, minimumWidth)) {
+      return false;
+    }
+    return sufficient(
+      bounds.area * share,
+      math.max(
+        math.max(0.0, minimumWidth - 1e-9) *
+            math.max(0.0, minimumHeight - 1e-9),
+        minimumArea,
+      ),
+    );
   }
 }
 
@@ -186,11 +216,22 @@ final class _ReadableNodes<K> implements TreemapNodeStrategy<K> {
                 ? byWeight
                 : a.sourceIndex.compareTo(b.sourceIndex);
           });
+    if (ascending.length < 3) return _hideUntilFit(context, decisions);
+    final scale = ascending.last.weight;
+    final prefix = <double>[0];
+    for (final item in ascending) {
+      prefix.add(prefix.last + item.weight / scale);
+    }
+    final total = prefix.last;
+    if (!context._shareCanFit(ascending.last.weight / scale / total)) {
+      return _hideUntilFit(context, decisions);
+    }
     final grouped = <TreemapKey<K>>{};
     for (var i = 0; i < ascending.length - 1; i++) {
       grouped.add(ascending[i].key);
       if (grouped.length < 2 ||
-          !context.aggregatePassesAreaBound(grouped, hiddenKeys: hidden)) {
+          !context._shareCanFit(prefix[i + 1] / total) ||
+          !context._shareCanFit(ascending[i + 1].weight / scale / total)) {
         continue;
       }
       final trial = {

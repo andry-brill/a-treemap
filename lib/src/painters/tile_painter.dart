@@ -33,11 +33,13 @@ final class TreemapTilePainter<K> extends CustomPainter {
       );
       if (rect.isEmpty) continue;
       final rrect = appearance.borderRadius.toRRect(rect);
+      final opacity = appearance.opacity * node.opacity;
+      final color = appearance.gradient == null
+          ? appearance.color ?? const Color(0x00000000)
+          : const Color(0xffffffff);
       final fill = Paint()
         ..isAntiAlias = true
-        ..color = (appearance.color ?? const Color(0x00000000)).withValues(
-          alpha: appearance.opacity * node.opacity,
-        );
+        ..color = color.withValues(alpha: color.a * opacity);
       if (appearance.gradient case final gradient?) {
         fill.shader = gradient.createShader(rect);
       }
@@ -47,7 +49,7 @@ final class TreemapTilePainter<K> extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = appearance.border.width
           ..color = appearance.border.color.withValues(
-            alpha: appearance.opacity * node.opacity,
+            alpha: appearance.border.color.a * opacity,
           )
           ..isAntiAlias = true;
         final inset = appearance.border.width / 2;

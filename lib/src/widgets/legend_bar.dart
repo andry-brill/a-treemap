@@ -8,6 +8,7 @@ class TreemapLegendBar extends StatelessWidget {
     required this.direction,
     this.borderRadius = const BorderRadius.all(Radius.circular(3)),
     this.stops,
+    this.textDirection,
     this.tileMode = TileMode.clamp,
   }) : assert(colors.length >= 2),
        assert(stops == null || stops.length == colors.length);
@@ -17,6 +18,7 @@ class TreemapLegendBar extends StatelessWidget {
 
   /// Axis along which colors progress from first to last.
   final Axis direction;
+  final TextDirection? textDirection;
 
   /// Corner shape of the bar.
   final BorderRadiusGeometry borderRadius;
@@ -32,10 +34,16 @@ class TreemapLegendBar extends StatelessWidget {
     decoration: BoxDecoration(
       gradient: LinearGradient(
         begin: direction == Axis.horizontal
-            ? Alignment.centerLeft
+            ? ((textDirection ?? Directionality.of(context)) ==
+                      TextDirection.ltr
+                  ? Alignment.centerLeft
+                  : Alignment.centerRight)
             : Alignment.bottomCenter,
         end: direction == Axis.horizontal
-            ? Alignment.centerRight
+            ? ((textDirection ?? Directionality.of(context)) ==
+                      TextDirection.ltr
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft)
             : Alignment.topCenter,
         colors: colors,
         stops: stops,

@@ -377,11 +377,11 @@ void main() {
     );
     await tester.pumpTreemapApp(chart());
     controller.zoomTo('a');
-    const aggregate = TreemapKey<String>.aggregate(
+    final aggregate = TreemapKey<String>.aggregate(
       aggregateParent: TreemapKey.source('a'),
-      aggregateSignature: 42,
+      memberKeys: ['ten', 'thirty'],
     );
-    controller.revealAggregate(aggregate, memberKeys: ['ten', 'thirty']);
+    controller.revealAggregate(aggregate);
     await tester.pumpAndSettle();
     final old = output!;
     var notifications = 0;

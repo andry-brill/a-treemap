@@ -5,14 +5,18 @@ import '../presentation/state.dart';
 import 'color_scale.dart';
 import 'style.dart';
 
-typedef TreemapValueFormatter<K> =
-    String Function(TreemapNodeDetails<K> details);
-typedef TreemapLocalizedValueFormatter<K> =
-    String Function(TreemapNodeDetails<K> details, Locale locale);
+typedef TreemapValueFormatter<K> = String Function(
+  TreemapNodeDetails<K> details,
+);
+typedef TreemapLocalizedValueFormatter<K> = String Function(
+  TreemapNodeDetails<K> details,
+  Locale locale,
+);
 
 /// Resolves a canvas label color from the tile appearance.
-typedef TreemapLabelColorResolver =
-    Color Function(TreemapAppearance appearance);
+typedef TreemapLabelColorResolver = Color Function(
+  TreemapAppearance appearance,
+);
 
 /// Builds arbitrary styled lines for the optimized canvas label renderer.
 /// The fourth argument contains resolved base/state/per-node typography. Both
@@ -60,12 +64,11 @@ final class TreemapLabelStyle {
 }
 
 /// Final rendering-only label overrides, after hover, selection and focus.
-typedef TreemapLabelStyleResolver<K> =
-    TreemapLabelStyle? Function(
-      BuildContext context,
-      TreemapNodeDetails<K> details,
-      Set<TreemapVisualState> states,
-    );
+typedef TreemapLabelStyleResolver<K> = TreemapLabelStyle? Function(
+  BuildContext context,
+  TreemapNodeDetails<K> details,
+  Set<TreemapVisualState> states,
+);
 
 /// One styled text line painted by the canvas label implementation.
 final class TreemapCanvasLabelLine {
@@ -329,6 +332,7 @@ final class TreemapLabelConfig<K> {
     TreemapAppearance appearance,
     Locale? locale, {
     required TreemapLabelStyle styles,
+    Color? compositedColor,
   }) {
     final customLines = linesBuilder?.call(details, appearance, locale, styles);
     if (customLines != null) return List.unmodifiable(customLines);
@@ -346,7 +350,11 @@ final class TreemapLabelConfig<K> {
                     ? 0
                     : weightFractionDigits,
               );
-    final baseColor = colorResolver(appearance);
+    final baseColor =
+        compositedColor != null &&
+            colorResolver == _contrastingTreemapLabelColor
+        ? treemapContrastingTextColor(compositedColor)
+        : colorResolver(appearance);
     return [
       if (showTitle && title.isNotEmpty)
         TreemapCanvasLabelLine(

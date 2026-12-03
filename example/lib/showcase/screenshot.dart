@@ -24,7 +24,7 @@ Widget screenshotChart(
         borderRadius: BorderRadius.circular(a.radius),
       ),
     ),
-    nodeStyleResolver: (context, details, states) {
+    localNodeStyleResolver: (details, states) {
       if (details.isAggregate) {
         final memberColor = details.aggregateMembers.first.color! as Color;
         return TreemapAppearance(
@@ -34,11 +34,7 @@ Widget screenshotChart(
       }
       // Containers remain transparent; only leaves carry the opacity palette.
       if (details.hasChildren) return const TreemapAppearance(opacity: 0);
-      final color = details.color! as Color;
-      return TreemapAppearance(
-        color: color.withValues(alpha: 1),
-        opacity: color.a,
-      );
+      return null;
     },
   );
   Widget legend(int group) {

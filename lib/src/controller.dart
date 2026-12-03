@@ -44,10 +44,23 @@ final class TreemapNodeDetails<K> {
   TreemapNodeDetails({
     required this.geometry,
     required Iterable<TreemapPathEntry<K>> path,
-  }) : path = List.unmodifiable(path);
+  }) : _path = List.unmodifiable(path),
+       _resolvePath = null;
+
+  @internal
+  TreemapNodeDetails.withLazyPath({
+    required this.geometry,
+    required this._resolvePath,
+  });
+
+  List<TreemapPathEntry<K>>? _path;
+  final List<TreemapPathEntry<K>> Function()? _resolvePath;
+  @visibleForTesting
+  bool get isPathMaterialized => _path != null;
 
   final TreemapGeometryNode<K> geometry;
-  final List<TreemapPathEntry<K>> path;
+  List<TreemapPathEntry<K>> get path =>
+      _path ??= List.unmodifiable(_resolvePath!());
 
   TreemapKey<K> get key => geometry.key;
   TreemapNode<K>? get node => geometry.node;
@@ -70,7 +83,11 @@ final class TreemapNodeDetails<K> {
 final class TreemapController<K> extends ChangeNotifier
     with DiagnosticableTreeMixin {
   TreemapController({this.maximumSelections = 1})
-    : assert(maximumSelections == null || maximumSelections > 0);
+    : _effectiveLimit = maximumSelections {
+    if (maximumSelections != null && maximumSelections! < 1) {
+      throw ArgumentError.value(maximumSelections, 'maximumSelections');
+    }
+  }
 
   final _hiddenNotifier = ValueNotifier<TreemapHiddenItemsState<K>>(
     TreemapHiddenItemsState<K>.empty(),
@@ -87,7 +104,7 @@ final class TreemapController<K> extends ChangeNotifier
   /// One chart may attach at a time; any number of widgets may listen.
   ValueListenable<TreemapHiddenItemsState<K>> get hiddenItems => _hiddenView;
 
-  void _notifySourceCleared() => notifyListeners();
+  void _notifyAttachmentChange() => notifyListeners();
 
   void _queueHidden(TreemapHiddenItemsState<K> state) {
     if (_disposed) return;
@@ -114,6 +131,7 @@ final class TreemapController<K> extends ChangeNotifier
   }
 
   final int? maximumSelections;
+  int? _effectiveLimit;
   TreemapNormalizedTree<K>? _tree;
   TreemapFocus<K>? _focus;
   List<TreemapPathEntry<K>> _path = const [];
@@ -142,18 +160,11 @@ final class TreemapController<K> extends ChangeNotifier
   void synchronize(TreemapNormalizedTree<K> next, {bool notify = true}) {
     if (identical(next, _tree)) return;
     final oldFocus = _focus;
-    final previousTree = _tree;
     _tree = next;
     if (oldFocus?.key.isAggregate == true) {
-      final survivingMembers = oldFocus!.aggregateMembers
-          .map((node) => next.nodes[node.key])
-          .whereType<TreemapNode<K>>()
-          .toList();
-      final parent = previousTree?.parents[oldFocus.aggregateMembers.first.key];
-      if (parent != null &&
-          survivingMembers.isNotEmpty &&
-          survivingMembers.every((node) => next.parents[node.key] == parent)) {
-        _setAggregateFocus(oldFocus.key, survivingMembers);
+      final key = oldFocus!.key;
+      if (_validKey(key)) {
+        _setAggregateFocus(key, _members(key));
       } else {
         _fallbackToNearestAncestor(next, oldFocus.path);
       }
@@ -168,10 +179,7 @@ final class TreemapController<K> extends ChangeNotifier
       }
     }
 
-    _selected.removeWhere((key) {
-      if (key.isSource) return !next.nodes.containsKey(key.sourceKey);
-      return true;
-    });
+    _selected.removeWhere((key) => !_validKey(key));
     if (notify) {
       notifyListeners();
     }
@@ -207,28 +215,15 @@ final class TreemapController<K> extends ChangeNotifier
   }
 
   /// Reveals source members of a generated aggregate without retaining geometry.
-  TreemapCommandResult<K> revealAggregate(
-    TreemapKey<K> key, {
-    required Iterable<K> memberKeys,
-  }) {
-    final keys = memberKeys.toSet();
-    final members = keys
-        .map((key) => _tree?.nodes[key])
-        .whereType<TreemapNode<K>>()
-        .toList();
-    final parents = members.map((node) => _tree!.parents[node.key]).toSet();
-    if (!key.isAggregate ||
-        members.isEmpty ||
-        members.length != keys.length ||
-        parents.length != 1 ||
-        parents.single == null) {
+  TreemapCommandResult<K> revealAggregate(TreemapKey<K> key) {
+    if (!key.isAggregate || !_validKey(key)) {
       return TreemapCommandResult(
         TreemapCommandStatus.missingKey,
         key: key,
         message: 'An aggregate requires valid sibling source member keys.',
       );
     }
-    _setAggregateFocus(key, members);
+    _setAggregateFocus(key, _members(key));
     notifyListeners();
     return TreemapCommandResult(TreemapCommandStatus.completed, key: key);
   }
@@ -260,13 +255,30 @@ final class TreemapController<K> extends ChangeNotifier
     );
   }
 
+  bool _validKey(TreemapKey<K> key) {
+    final tree = _tree;
+    if (tree == null) return false;
+    if (key.isSource) return tree.nodes.containsKey(key.sourceKey);
+    final parent = key.aggregateParent!.sourceKey;
+    return tree.nodes.containsKey(parent) &&
+        key.memberKeys.every(
+          (k) => tree.nodes.containsKey(k) && tree.parents[k] == parent,
+        );
+  }
+
+  List<TreemapNode<K>> _members(TreemapKey<K> key) => _tree!
+      .nodes[key.aggregateParent!.sourceKey]!
+      .children
+      .where((n) => key.memberKeys.contains(n.key))
+      .toList();
+
   void select(K key, {bool toggle = false}) {
     selectEntry(TreemapKey.source(key), toggle: toggle);
   }
 
   void selectEntry(TreemapKey<K> key, {bool toggle = false}) {
     if (_tree == null) return;
-    if (key.isSource && !(_tree?.nodes.containsKey(key.sourceKey) ?? false)) {
+    if (!_validKey(key)) {
       return;
     }
     if (toggle && _selected.remove(key)) {
@@ -274,31 +286,27 @@ final class TreemapController<K> extends ChangeNotifier
       return;
     }
     if (_selected.contains(key)) return;
-    if (maximumSelections != null) {
-      while (_selected.length >= maximumSelections!) {
-        _selected.remove(_selected.first);
-      }
-    }
     _selected.add(key);
+    _trim(_selected);
     notifyListeners();
   }
 
   void setSelection(Iterable<TreemapKey<K>> keys) {
     if (_tree == null) return;
-    final next = LinkedHashSet<TreemapKey<K>>.of(
-      keys.where(
-        (key) =>
-            !key.isSource || (_tree?.nodes.containsKey(key.sourceKey) ?? false),
-      ),
-    );
-    if (maximumSelections != null && next.length > maximumSelections!) {
-      next.removeAll(next.take(next.length - maximumSelections!).toList());
-    }
-    if (setEquals(next, _selected)) return;
+    final next = LinkedHashSet<TreemapKey<K>>.of(keys.where(_validKey));
+    _trim(next);
+    if (listEquals(next.toList(), _selected.toList())) return;
     _selected
       ..clear()
       ..addAll(next);
     notifyListeners();
+  }
+
+  void _trim(Set<TreemapKey<K>> entries) {
+    final limit = _effectiveLimit;
+    if (limit != null && entries.length > limit) {
+      entries.removeAll(entries.take(entries.length - limit).toList());
+    }
   }
 
   void clearSelection() {

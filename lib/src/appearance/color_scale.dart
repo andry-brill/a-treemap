@@ -520,10 +520,13 @@ double _domainValue(double minimum, double maximum, double t) {
   return span.isFinite ? minimum + span * t : minimum * (1 - t) + maximum * t;
 }
 
-Color treemapContrastingTextColor(Color color) {
-  return color.computeLuminance() > .42
-      ? const Color(0xFF000000)
-      : const Color(0xFFFFFFFF);
+Color treemapContrastingTextColor(Color color, {Color? background}) {
+  final luminance =
+      (background == null ? color : Color.alphaBlend(color, background))
+          .computeLuminance();
+  final black = (luminance + .05) / .05;
+  final white = 1.05 / (luminance + .05);
+  return black >= white ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
 }
 
 double treemapColorFraction(TreemapColorScale scale, Object? value) {

@@ -21,9 +21,9 @@ void main() {
         tree: source,
         viewport: const TreemapBounds.fromLTWH(0, 0, 900, 600),
         focus: TreemapFocus.aggregate(
-          key: const TreemapKey.aggregate(
+          key: TreemapKey.aggregate(
             aggregateParent: TreemapKey.source('branch'),
-            aggregateSignature: 1,
+            memberKeys: members.map((n) => n.key),
           ),
           members: members,
           path: const [],

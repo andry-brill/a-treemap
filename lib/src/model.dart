@@ -4,36 +4,53 @@ import 'dart:collection';
 final class TreemapKey<K> {
   const TreemapKey.source(this.sourceKey)
     : aggregateParent = null,
-      aggregateSignature = null;
+      _membership = null;
 
-  const TreemapKey.aggregate({
-    required this.aggregateParent,
-    required this.aggregateSignature,
-  }) : sourceKey = null;
+  TreemapKey.aggregate({
+    required TreemapKey<K> aggregateParent,
+    required Iterable<K> memberKeys,
+  }) : sourceKey = null,
+       aggregateParent = aggregateParent,
+       _membership = _Membership(memberKeys) {
+    if (!aggregateParent.isSource || _membership!.keys.length < 2) {
+      throw ArgumentError(
+        'An aggregate requires a source parent and at least two distinct members.',
+      );
+    }
+  }
 
   final K? sourceKey;
   final TreemapKey<K>? aggregateParent;
-  final int? aggregateSignature;
-
-  bool get isSource => aggregateSignature == null;
+  final _Membership<K>? _membership;
+  Set<K> get memberKeys => _membership?.keys ?? const {};
+  bool get isSource => _membership == null;
   bool get isAggregate => !isSource;
 
   @override
-  bool operator ==(Object other) {
-    return other is TreemapKey<K> &&
-        other.sourceKey == sourceKey &&
-        other.aggregateParent == aggregateParent &&
-        other.aggregateSignature == aggregateSignature;
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TreemapKey<Object?> &&
+          isSource == other.isSource &&
+          sourceKey == other.sourceKey &&
+          aggregateParent == other.aggregateParent &&
+          (isSource ||
+              (memberKeys.length == other.memberKeys.length &&
+                  other.memberKeys.containsAll(memberKeys)));
 
   @override
   int get hashCode =>
-      Object.hash(sourceKey, aggregateParent, aggregateSignature);
+      Object.hash(sourceKey, aggregateParent, _membership?.hash);
 
   @override
   String toString() => isSource
       ? 'TreemapKey.source($sourceKey)'
-      : 'TreemapKey.aggregate(parent: $aggregateParent, signature: $aggregateSignature)';
+      : 'TreemapKey.aggregate(parent: $aggregateParent, members: $memberKeys)';
+}
+
+final class _Membership<K> {
+  _Membership(Iterable<K> source) : keys = Set.unmodifiable(source);
+  final Set<K> keys;
+  late final int hash = Object.hashAllUnordered(keys);
 }
 
 /// Immutable caller-owned hierarchy input.
@@ -232,7 +249,10 @@ enum TreemapValidationCode {
   cycle(isSevere: true),
 
   /// A weight is negative or not finite.
-  invalidWeight(isSevere: true);
+  invalidWeight(isSevere: true),
+
+  /// Finite child totals add up to an unrepresentable branch total.
+  weightTotalOverflow(isSevere: true);
 
   const TreemapValidationCode({required this.isSevere});
   final bool isSevere;
@@ -514,6 +534,18 @@ abstract final class TreemapNormalizer {
                 0,
                 (sum, child) => sum + totals[child.key]!,
               );
+        if (!totals[frame.node.key]!.isFinite) {
+          issues.add(
+            TreemapValidationIssue<K>(
+              code: TreemapValidationCode.weightTotalOverflow,
+              key: frame.node.key,
+              message:
+                  'The sum of child weights exceeds the finite double range.',
+              correction:
+                  'Express the entire hierarchy in smaller weight units.',
+            ),
+          );
+        }
         continue;
       }
       nodes[frame.node.key] = frame.node;
@@ -534,6 +566,7 @@ abstract final class TreemapNormalizer {
         ));
       }
     }
+    if (issues.isNotEmpty) throw TreemapValidationException<K>(issues);
     double? minimum;
     double? maximum;
     for (final node in nodes.values) {

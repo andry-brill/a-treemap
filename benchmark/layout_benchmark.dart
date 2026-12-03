@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:any_treemap/src/geometry.dart';
-import 'package:any_treemap/src/layout.dart';
-import 'package:any_treemap/src/model.dart';
+import 'package:any_treemap/treemap_core.dart';
+
+import 'baseline.dart' as baseline;
 
 final class _Result {
   const _Result(this.name, this.samples, this.memoryDeltaBytes);
@@ -11,10 +11,7 @@ final class _Result {
   final List<int> samples;
   final int memoryDeltaBytes;
 
-  int percentile(double fraction) {
-    final ordered = [...samples]..sort();
-    return ordered[((ordered.length - 1) * fraction).round()];
-  }
+  int percentile(double fraction) => baseline.percentile(samples, fraction);
 }
 
 TreemapNode<int> _flat(int count, {int revision = 0}) => TreemapNode(
@@ -69,7 +66,8 @@ _Result _measure(String name, int runs, void Function(int run) body) {
   return _Result(name, samples, memoryDelta < 0 ? 0 : memoryDelta);
 }
 
-void main(List<String> arguments) {
+Future<void> main(List<String> arguments) async {
+  if (arguments.contains('--baseline')) return baseline.runBaseline(arguments);
   final verify = arguments.contains('--verify');
   const viewport = TreemapBounds.fromLTWH(0, 0, 1600, 900);
   final results = <_Result>[];

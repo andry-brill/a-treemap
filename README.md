@@ -10,6 +10,10 @@ The package includes eight layout algorithms, branch-specific layout rules, resp
 
 > You might also like my other packages: [any_borders](https://pub.dev/packages/any_borders), [any_compact_format](https://pub.dev/packages/any_compact_format), [any_sparklines](https://pub.dev/packages/any_sparklines), and [any_timeago](https://pub.dev/packages/any_timeago).
 
+For breaking API changes, see [Migrating to 7.0.0](CHANGELOG.md#migrating-to-700).
+
+To measure layout and profile rendering in Chrome, follow the [benchmark instructions](benchmark/performance.md).
+
 ## Requirements and installation
 
 `any_treemap` requires Dart 3.13 or later and Flutter 3.47 or later.
@@ -18,7 +22,7 @@ The package includes eight layout algorithms, branch-specific layout rules, resp
 flutter pub add any_treemap
 ```
 
-Import the single public library:
+Flutter applications import the widget library. Dart CLI and AOT programs use `package:any_treemap/treemap_core.dart` for data, layout and geometry.
 
 ```dart
 import 'package:any_treemap/any_treemap.dart';
@@ -51,37 +55,19 @@ final root = TreemapNode<String>(
   key: 'products',
   label: 'Products',
   children: [
-    TreemapNode(
-      key: 'mobile',
-      label: 'Mobile',
-      weight: 55,
-      color: 'mobile',
-    ),
-    TreemapNode(
-      key: 'web',
-      label: 'Web',
-      weight: 30,
-      color: 'web',
-    ),
-    TreemapNode(
-      key: 'desktop',
-      label: 'Desktop',
-      weight: 15,
-      color: 'desktop',
-    ),
+    TreemapNode(key: 'mobile', label: 'Mobile', weight: 55, color: 'mobile'),
+    TreemapNode(key: 'web', label: 'Web', weight: 30, color: 'web'),
+    TreemapNode(key: 'desktop', label: 'Desktop', weight: 15, color: 'desktop'),
   ],
 );
 
-final scale = TreemapColorScale.exact(
-  const {
-    'mobile': Color(0xFF3F51B5),
-    'web': Color(0xFF5C6BC0),
-    'desktop': Color(0xFF9FA8DA),
-  },
-  fallback: const Color(0xFF607D8B),
-);
+final scale = TreemapColorScale.exact(const {
+  'mobile': Color(0xFF3F51B5),
+  'web': Color(0xFF5C6BC0),
+  'desktop': Color(0xFF9FA8DA),
+}, fallback: const Color(0xFF607D8B));
 
-final tree = TreemapNormalizer.normalize(root);
+final data = TreemapNormalizer.prepare(root);
 final appearance = TreemapAppearanceResolver<String>(colorScale: scale);
 
 class ProductTreemap extends StatelessWidget {
@@ -93,7 +79,7 @@ class ProductTreemap extends StatelessWidget {
       width: 640,
       height: 400,
       child: TreemapChart<String>(
-        data: TreemapData.fromTree(tree),
+        data: data,
         tiles: TreemapTiles(appearance: appearance),
         labels: TreemapCanvasLabels(),
         tooltip: TreemapTooltip(
@@ -111,6 +97,8 @@ class ProductTreemap extends StatelessWidget {
   }
 }
 ```
+
+When the source changes, prepare the new root once and pass the resulting `data` into subsequent builds.
 
 `TreemapChart` needs finite width and height. Put it in `SizedBox`, `Expanded`, or another bounded parent. Empty, all-zero and all-hidden views display centered issue names by default; a zero-sized chart has no visible content.
 
@@ -215,7 +203,7 @@ The mappers receive the first record in a group. The class describes group nodes
 
 - `sourceKey` - the original `K` for a source identity; null for an aggregate identity.
 - `aggregateParent` - parent identity used to scope a generated aggregate.
-- `aggregateSignature` - generated membership signature; its presence marks the key as an aggregate.
+- `memberKeys` - immutable unordered set of source keys. An aggregate’s identity combines its source parent with this set and survives weight and ordering changes.
 - `isSource` - true when the key wraps caller data.
 - `isAggregate` - true when the layout engine generated the identity.
 
@@ -262,7 +250,7 @@ Prepare with this class once when source data changes. Controllers and layout en
 
 **`TreemapValidationIssue<K>`** - one actionable problem discovered while normalizing source data.
 
-- `code` - typed `TreemapValidationCode`. `emptyKey`, `duplicateKey`, `cycle`, and `invalidWeight` have `isSevere == true`; `empty`, `allZero`, and `allItemsHidden` have `isSevere == false`.
+- `code` - typed `TreemapValidationCode`. `emptyKey`, `duplicateKey`, `cycle`, `invalidWeight` and `weightTotalOverflow` have `isSevere == true`; `empty`, `allZero`, and `allItemsHidden` have `isSevere == false`.
 - `isSevere` - convenience getter delegating to the code; severity cannot be overridden per occurrence.
 - `key` - affected source key when one is available.
 - `message` - explanation of the invalid input.
@@ -544,7 +532,7 @@ hidden source information.
 | Factory | Option (defaults to horizontal) | Behavior |
 |---|---|---|
 | `squarified()` | None | Compact rectangles following available geometry. |
-| `resquarified()` | None | Orders sources using previous coordinates, then runs squarified. |
+| `resquarified()` | None | Orders surviving siblings by committed placement order, then runs squarified. |
 | `slice()` | None | Divides height into horizontal slices. |
 | `dice()` | None | Divides width into vertical columns. |
 | `alternatingSliceDice()` | `oddDepthAxis` | Divides that dimension at odd absolute depths, the other at even depths. |
@@ -556,7 +544,7 @@ hidden source information.
 for strip flow; `.vertical` means height or vertical progression. The enum is
 Flutter-independent. Alternation retains absolute depth after drill-down.
 All built-in factories are const and have value equality including their options.
-Resquarified preserves previous positional ordering, not stored row topology.
+Resquarified preserves the previous logical order of surviving siblings.
 
 ```dart
 const rule = TreemapLayoutRule<String>(
@@ -661,8 +649,8 @@ custom geometry validation.
 once after configured sorting and before node decisions. Return a permutation
 of the original item instances, without omissions, duplicates or replacements.
 The engine validates it. Resquarified implements this capability, ordering
-survivors by previous top/left coordinates, then newcomers by source order.
-Coordinate ties use source order. With no previous snapshot it retains the
+survivors by committed logical order, then appends newcomers in source order.
+Caller-built snapshots without order metadata use coordinates relative to the active origin and break ties by source order. With no previous snapshot it retains the
 configured ordering. Generated aggregates are appended later and not reordered.
 Every preview, including hidden-bar sizing probes, uses the previous committed
 snapshot; tentative layouts never become layout history.
@@ -704,6 +692,8 @@ final snapshot = await TreemapLayoutEngine<String>().layoutAsync(
   config: layout,
 );
 ```
+
+Every request reserves a revision on the calling engine. Concurrent requests may finish in a different order. Isolate results refer to the original source keys, nodes, and payloads. See the [runnable Dart CLI example](tool/core_smoke.dart).
 
 **`TreemapFocus<K>`** - identifies the source branch or generated aggregate whose children should fill the viewport.
 
@@ -806,6 +796,8 @@ The class deliberately does not synthesize labels, values, or colors. Builders d
 - `key` - affected geometry identity when available.
 
 Geometry issues are returned as data so tests and developer tools can report more than one problem.
+
+`TreemapGeometryDiagnostics.firstIssue(snapshot)` stops at the first invalid bound, identity, or overlap. The engine uses this path for committed geometry and custom strategy previews.
 
 **`TreemapGeometryDiagnostics.validate<K>(snapshot, {tolerance})`** - validates identity, finiteness, containment, and sibling overlap.
 
@@ -935,7 +927,7 @@ This lets a custom tooltip inspect selection, animation state, text direction, o
 
 - `appearance` - required `TreemapAppearanceResolver<K>` shared by tile and label presentation.
 
-It resolves appearance for every geometry node and paints background, fills, gradients, borders, radii, opacity, and state styles in one custom-paint surface.
+It caches built-in and node-local appearances across settled interaction frames and paints background, fills, gradients, borders, radii, opacity, and state styles in one custom-paint surface.
 
 **`TreemapNoopTileLayer<K>`** - explicit invisible tile layer for geometry-only or interaction-only chart hosts.
 
@@ -1135,17 +1127,21 @@ Choose this layer for icons, badges, SVGs, images, animations, or rich compositi
 
 **`TreemapTextLayoutCache.layout`** - bounded cache operation for custom canvas label implementations.
 
+Mounted charts share their measurement cache between placement and painting. Active frames share exact-width paragraphs. The cache also retains up to 256 idle paragraphs. Standalone cache owners call `dispose()` when finished.
+
 - `text` - required line contents.
 - `style` - required complete `TextStyle`.
-- `maxWidth` - required layout width, bucketed in four-pixel increments for cache reuse.
+- `maxWidth` - exact logical width used for measurement and cache lookup.
 - `maxLines` - required maximum line count.
 - `direction` - required text direction.
 - `scaler` - required text scaler.
 - `locale` - optional locale.
 - `ellipsis` - optional overflow marker.
-- return value - laid-out `TextPainter` retained in a 256-entry least-recently-used cache.
+- return value - laid-out `TextPainter` for the supplied width and text environment.
 
-`TreemapCanvasLabels` owns its own cache. Use this public cache only when building another canvas implementation that needs the same bounded reuse behavior.
+Use matching `retain(painter)` and `release(painter)` calls when a custom frame holds a measured paragraph across later cache entries or font invalidation.
+
+Standalone visual compositions can supply `TreemapVisualContext.textLayoutCache` to share measurements across layers.
 
 ## Appearance and color
 
@@ -1285,7 +1281,8 @@ ordinary full-tile labels. The current root/focus is not given an extra wrapper.
 
 - `colorScale` - required scale for category, numeric, or missing color inputs.
 - `style` - base and state-specific `TreemapStyle`; defaults to `TreemapStyle()`.
-- `nodeStyleResolver` - optional final per-node override receiving build context, node details, and current visual states.
+- `nodeStyleResolver` receives the build context, details, and visual states. Its results are shared within a frame and build context.
+- `localNodeStyleResolver` takes only details and visual states. Settled charts reuse its results until the node’s state, geometry, style or scale changes. Choose one style callback.
 - `resolve(context, details, states, {resolvedScale})` - returns one complete `TreemapAppearance` or throws when neither a color nor gradient remains. Custom layers can pass a chart-resolved or standalone-resolved scale; standard tiles and labels do this automatically.
 
 Resolution starts with a direct source `Color`, otherwise sends the source color value or resolved weight through `colorScale`. It then merges base, hovered, selected, focused, and node-specific appearances in that order.
@@ -1443,7 +1440,7 @@ A standalone legend can alternatively receive the automatic scale and its chart'
 **`treemapContrastingTextColor(color)`** - chooses black or white text from a background luminance threshold.
 
 - `color` - background color to inspect.
-- return value - opaque black for luminance above `0.42`, otherwise opaque white.
+- return value - the higher-contrast of black and white, after compositing over the optional known background.
 
 This is the default basis for canvas label color resolution.
 
@@ -1597,7 +1594,7 @@ Activating a branch drills into it. Activating a deepest leaf with no custom `on
 
 - `selected` - non-null immutable set means controlled selection; null delegates storage to `TreemapController`.
 - `toggleable` - whether activating an already selected entry removes it; defaults to true.
-- `allowMultiple` - whether activation retains earlier selected entries; defaults to false.
+- `maximumSelections` sets the most recent entries to retain. Use 1 for single selection, a positive limit for bounded selection, or null for unlimited. An explicit chart config also governs controller commands while attached.
 - `fallbackToNearestAncestor` - retained nearest-ancestor selection preference; defaults to false. The current chart selection path does not consume this flag.
 
 Selection uses `TreemapKey<K>` rather than `K` so generated aggregate blocks can participate without masquerading as source data. In controlled mode, update application state from `onSelectionChanged`; the chart does not mutate the supplied set.
@@ -1624,7 +1621,7 @@ TreemapChart<String>(
 **`TreemapController<K>`** - observable owner of drill-down focus, navigation path and uncontrolled selection against a prepared tree, with a separate read-only `hiddenItems` listenable for its attached chart.
 
 - `hiddenItems` - read-only `ValueListenable<TreemapHiddenItemsState<K>>`, automatically published by the attached chart after layout.
-- `maximumSelections` - maximum programmatic selection count; defaults to `1`. Use null for no limit.
+- `maximumSelections` - standalone and inherited chart limit, defaulting to `1`. Use null for unlimited selection.
 - `focusKey` - current source or aggregate focus identity.
 - `currentPath` - immutable path to the current focus.
 - `canZoomOut` - whether the current path has an ancestor.
@@ -1634,7 +1631,7 @@ TreemapChart<String>(
 - `zoomTo(key)` - focuses a source branch.
 - `zoomOut()` - focuses the previous path entry.
 - `reset()` - focuses the source root.
-- `revealAggregate(key, memberKeys: ...)` - focuses the source members represented by aggregate geometry.
+- `revealAggregate(key)` - focuses the source members represented by aggregate geometry.
 - `select(key, {toggle})` - selects a source-domain key.
 - `selectEntry(key, {toggle})` - selects a source or aggregate identity.
 - `setSelection(keys)` - replaces uncontrolled selection while enforcing `maximumSelections`.
@@ -1912,7 +1909,7 @@ Caller-provided builders own typography. Neutral defaults compose `TreemapLegend
 - `titleBuilder` - required complete title builder, even when `title` is absent.
 - `labelBuilder` - required endpoint label builder, even when `showLabels` is false.
 - `segmented` - uses legend-entry colors instead of continuous sampling; defaults to false.
-- `barBuilder` - builds the complete bar from resolved colors and direction.
+- `barBuilder` - receives `TreemapLegendBarData` with logical colors, normalized stops, axis and text direction. Numeric segmented bars use hard range boundaries and the scale fallback in gaps.
 - `pointerBuilder` - required; builds the current-value marker from color and normalized fraction.
 - `horizontalBarSize` - defaults to 160 by 20 pixels.
 - `verticalBarSize` - defaults to 20 by 120 pixels.

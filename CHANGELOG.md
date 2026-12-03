@@ -1,5 +1,67 @@
 # Changelog
 
+## 7.0.0
+
+- Preserve proportional areas across finite weight scales, diagnose branch total overflow and validate siblings with a sweep. Resquarified layouts retain their logical order across origins.
+- Identify aggregates by source parent and unordered membership. Reuse selection, hover and focus across weight changes. Configure single, bounded or unlimited selection with one limit.
+- Preserve caller identities and request-order revisions across isolate layouts. Import the Flutter-free engine through `treemap_core.dart`.
+- Correct tile alpha, semantics eligibility, keyboard navigation, drag cancellation, text wrapping, segmented legend direction and solid-background contrast.
+- Cache node-local styling, defer breadcrumb materialization and prune impossible readable-layout previews. Add JIT, AOT and Windows Chrome profile workloads.
+
+### Migrating to 7.0.0
+
+#### Aggregate identity and reveal
+
+Use the key from the rendered tile for selection or navigation.
+
+```dart
+controller.revealAggregate(details.key);
+```
+
+To construct a key, pass the source parent and at least two distinct sibling keys. Replace `aggregateSignature` with `memberKeys`. The constructor makes a defensive copy and is no longer const.
+
+```dart
+final other = TreemapKey<String>.aggregate(
+  aggregateParent: const TreemapKey.source('storage'),
+  memberKeys: ['logs', 'cache'],
+);
+```
+
+An unchanged “Other” membership intentionally retains hover and selection when weights or sibling order change. Its details reflect the current values. New members or a different source parent produce a different identity. If a revealed group's member disappears or moves to a different parent, navigation returns to the nearest surviving ancestor.
+
+#### Selection
+
+Replace `allowMultiple: true` with `maximumSelections: null`. Use `1` for single selection or a positive integer for a bounded set. Lowering the limit keeps the most recently selected entries. An explicit chart config applies to gestures, controller commands and controlled proposals for the lifetime of the attachment. Omitting the chart config inherits the supplied controller’s limit, which defaults to one. Controlled selections remain caller-owned.
+
+#### Custom legend bars
+
+Change `(context, colors, direction)` to `(context, data)`. Forward all four properties so segmented boundaries and RTL direction agree with the labels and pointer.
+
+```dart
+barBuilder: (context, data) => TreemapLegendBar(
+  colors: data.colors,
+  stops: data.stops,
+  direction: data.direction,
+  textDirection: data.textDirection,
+),
+```
+
+Repeated stops mark hard color boundaries. Horizontal bars start at the reading start and vertical bars start at the bottom.
+
+#### Prepared data and headless layout
+
+Use `TreemapNormalizer.prepare(root)` once per source revision for a widget. Handle the new severe `TreemapValidationCode.weightTotalOverflow` in exhaustive switches. Its key identifies a branch whose sum exceeded the finite double range. Rescale the source weights to a smaller common unit. Strict `normalize` throws a `TreemapValidationException` for the same issue.
+
+Dart CLI and native AOT code can use `import 'package:any_treemap/treemap_core.dart';` after resolving this Flutter package’s dependencies. Flutter applications can continue importing `any_treemap.dart`, which re-exports the core. Revisions now increase in request order on the same engine, including isolate requests and synchronous fallbacks.
+
+#### Appearance
+
+Remove compensating opacity multipliers for translucent source colors or borders. The painter multiplies intrinsic alpha by appearance opacity and transition opacity. The default canvas label foreground now chooses the higher contrast on known solid backgrounds. Explicit text colors and custom color resolvers keep their precedence.
+
+Use `localNodeStyleResolver: (details, states) => ...` when styling depends only on a node. Replace the resolver when its configuration changes. Keep `nodeStyleResolver: (context, details, states) => ...` for inherited themes or chart-wide inputs that can change between frames.
+
+For a gradient or a host-defined surface, supply a text color or label color resolver. Solid-background contrast uses relative luminance. [WCAG contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+
 ## 6.0.0
 
 - Added non-severe `allItemsHidden` presentation issues when a non-zero layout

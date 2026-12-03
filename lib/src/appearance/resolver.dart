@@ -18,10 +18,13 @@ final class TreemapAppearanceResolver<K> {
     required this.colorScale,
     TreemapStyle? style,
     this.nodeStyleResolver,
-  }) : style = style ?? TreemapStyle();
+    this.localNodeStyleResolver,
+  }) : assert(nodeStyleResolver == null || localNodeStyleResolver == null),
+       style = style ?? TreemapStyle();
 
   final TreemapColorScale colorScale;
   final TreemapStyle style;
+  final TreemapLocalNodeStyleResolver<K>? localNodeStyleResolver;
   final TreemapNodeStyleResolver<K>? nodeStyleResolver;
 
   /// Resolves one tile, optionally using a scale whose automatic bounds have
@@ -48,7 +51,8 @@ final class TreemapAppearanceResolver<K> {
       appearance = appearance.merge(style.focusedAppearance);
     }
     appearance = appearance.merge(
-      nodeStyleResolver?.call(context, details, states),
+      nodeStyleResolver?.call(context, details, states) ??
+          localNodeStyleResolver?.call(details, states),
     );
     if (appearance.color == null && appearance.gradient == null) {
       throw FlutterError(

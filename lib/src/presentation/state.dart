@@ -35,7 +35,7 @@ final class TreemapPresentationState<K> {
   }) : issues = List.unmodifiable(issues),
        currentPath = List.unmodifiable(currentPath),
        selectedEntries = Set.unmodifiable(selectedEntries),
-       states = Map.unmodifiable(states);
+       states = UnmodifiableMapView(states);
 
   /// Projects an already prepared source and optional layout. This uses the
   /// same projection as a chart, without creating or changing a controller.
@@ -243,6 +243,21 @@ final class TreemapPresentationProjector<K> {
               'change the node strategy, or navigate to another view.',
         ),
     ];
+    final defaultStates = interactionEnabled
+        ? const <TreemapVisualState>{}
+        : const {TreemapVisualState.disabled};
+    final states = {
+      for (final key in frameView.details.keys) key: defaultStates,
+    };
+    for (final key in {...selection, ?hoveredKey, ?keyboardFocusedKey}) {
+      if (!states.containsKey(key)) continue;
+      states[key] = Set.unmodifiable({
+        if (key == hoveredKey) TreemapVisualState.hovered,
+        if (selection.contains(key)) TreemapVisualState.selected,
+        if (key == keyboardFocusedKey) TreemapVisualState.focused,
+        if (!interactionEnabled) TreemapVisualState.disabled,
+      });
+    }
     final state = TreemapPresentationState<K>._(
       data: data,
       issues: issues,
@@ -260,15 +275,7 @@ final class TreemapPresentationProjector<K> {
       details: frameView.details,
       targetDetails: targetView.details,
       visibleLeafNodes: frameView.leaves,
-      states: {
-        for (final node in frame?.nodes ?? <TreemapGeometryNode<K>>[])
-          node.key: Set<TreemapVisualState>.unmodifiable({
-            if (node.key == hoveredKey) TreemapVisualState.hovered,
-            if (selection.contains(node.key)) TreemapVisualState.selected,
-            if (node.key == keyboardFocusedKey) TreemapVisualState.focused,
-            if (!interactionEnabled) TreemapVisualState.disabled,
-          }),
-      },
+      states: states,
     );
     _scaleResolutions[state] = _scales;
     return state;
@@ -288,10 +295,7 @@ final class _GeometryView<K> {
       visibleKeys = const {};
 
   _GeometryView(TreemapGeometrySnapshot<K> snapshot) {
-    final paths = <TreemapKey<K>, List<TreemapPathEntry<K>>>{};
     List<TreemapPathEntry<K>> pathFor(TreemapGeometryNode<K> node) {
-      final cached = paths[node.key];
-      if (cached != null) return cached;
       final suffix = <TreemapPathEntry<K>>[];
       TreemapGeometryNode<K>? cursor = node;
       while (cursor != null) {
@@ -309,12 +313,15 @@ final class _GeometryView<K> {
       for (final entry in suffix.reversed) {
         if (seen.add(entry.key)) result.add(entry);
       }
-      return paths[node.key] = List.unmodifiable(result);
+      return result;
     }
 
     details = Map.unmodifiable({
       for (final node in snapshot.nodes)
-        node.key: TreemapNodeDetails(geometry: node, path: pathFor(node)),
+        node.key: TreemapNodeDetails.withLazyPath(
+          geometry: node,
+          resolvePath: () => pathFor(node),
+        ),
     });
     final visible = snapshot.visibleNodes.toList(growable: false);
     visibleKeys = Set.unmodifiable(visible.map((node) => node.key));

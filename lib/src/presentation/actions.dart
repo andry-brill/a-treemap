@@ -15,3 +15,11 @@ abstract interface class TreemapActions<K> {
   TreemapCommandResult<K> reset();
   TreemapCommandResult<K> revealAggregate(TreemapKey<K> key);
 }
+
+/// Eligibility of target actions for accessibility adapters.
+abstract interface class TreemapActionEligibility<K> {
+  /// Immutable description of the action policy for semantics invalidation.
+  Object get semanticsPolicy;
+  bool canActivate(TreemapKey<K> key);
+  bool canExpand(TreemapKey<K> key);
+}

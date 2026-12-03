@@ -34,6 +34,9 @@ jobs:
         working-directory: example
       - run: flutter test
         working-directory: example
+      - run: dart run tool/core_smoke.dart
+      - run: dart compile exe tool/core_smoke.dart -o build/core-smoke.exe
+      - run: ./build/core-smoke.exe
       - run: dart run benchmark/layout_benchmark.dart --verify
       - run: flutter build web
         working-directory: example

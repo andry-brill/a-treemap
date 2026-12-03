@@ -46,7 +46,6 @@ final class TreemapCanvasLabels<K>
       identical(_config, _neutralTreemapLabelConfig)
       ? TreemapLabelConfig<K>()
       : _config;
-  final TreemapTextLayoutCache _textCache = TreemapTextLayoutCache();
 
   @override
   double? resolveParentHeaderHeight(BuildContext context) =>
@@ -92,6 +91,8 @@ final class TreemapCanvasLabels<K>
           visual.presentation.statesFor(node.key),
         ),
     });
+    final owned = visual.textLayoutCache == null;
+    final cache = visual.textLayoutCache ?? TreemapTextLayoutCache();
     final painter = TreemapCanvasLabelPainter<K>(
       nodes: nodes,
       styles: styles,
@@ -102,12 +103,44 @@ final class TreemapCanvasLabels<K>
       textDirection: visual.textDirection,
       textScaler: visual.textScaler,
       locale: locale,
-      textCache: _textCache,
+      textCache: cache,
+      backgroundColor: visual.tileAppearance?.style.backgroundColor,
       reservation: reservation,
     );
     return TreemapLabelPlacement(
       contentBounds: painter.prepare().contentBounds,
-      child: IgnorePointer(child: CustomPaint(painter: painter)),
+      child: _PreparedLabels(painter: painter, ownsCache: owned),
     );
   }
+}
+
+class _PreparedLabels<K> extends StatefulWidget {
+  const _PreparedLabels({required this.painter, required this.ownsCache});
+  final TreemapCanvasLabelPainter<K> painter;
+  final bool ownsCache;
+  void release() {
+    painter.dispose();
+    if (ownsCache) painter.textCache.dispose();
+  }
+
+  @override
+  State<_PreparedLabels<K>> createState() => _PreparedLabelsState<K>();
+}
+
+class _PreparedLabelsState<K> extends State<_PreparedLabels<K>> {
+  @override
+  void didUpdateWidget(_PreparedLabels<K> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.painter, widget.painter)) oldWidget.release();
+  }
+
+  @override
+  void dispose() {
+    widget.release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      IgnorePointer(child: CustomPaint(painter: widget.painter));
 }

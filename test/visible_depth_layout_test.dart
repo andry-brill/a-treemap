@@ -1,5 +1,6 @@
 import 'package:any_treemap/any_treemap.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/layout_strategies.dart';
 
 TreemapNode<String> _tree() => TreemapNode(
@@ -118,7 +119,9 @@ void main() {
         maxVisibleDepth: 1,
         policy: TreemapLayoutPolicy(
           byChildDepth: const {
-            2: TreemapLayoutRule(strategy: TreemapLayoutStrategy<String>.dice()),
+            2: TreemapLayoutRule(
+              strategy: TreemapLayoutStrategy<String>.dice(),
+            ),
           },
           resolver: (context) {
             visited.add((context.parent.key, context.childDepth));
@@ -161,7 +164,9 @@ void main() {
       minimumWidth: 20,
       nodeStrategy: TreemapNodeStrategy<String>.readable(),
       policy: TreemapLayoutPolicy(
-        rootRule: TreemapLayoutRule(strategy: TreemapLayoutStrategy<String>.dice()),
+        rootRule: TreemapLayoutRule(
+          strategy: TreemapLayoutStrategy<String>.dice(),
+        ),
       ),
     );
     final engine = TreemapLayoutEngine<String>();
@@ -179,10 +184,7 @@ void main() {
     final controller = TreemapController<String>()
       ..synchronize(TreemapNormalizer.normalize(root));
     addTearDown(controller.dispose);
-    controller.revealAggregate(
-      aggregate.key,
-      memberKeys: aggregate.aggregateMembers.map((node) => node.key),
-    );
+    controller.revealAggregate(aggregate.key);
     final revealed = engine.layout(
       tree: TreemapNormalizer.normalize(root),
       viewport: _viewport,
@@ -220,6 +222,11 @@ void main() {
       focus: TreemapFocus.source('expenses'),
       fallbackToSynchronous: false,
     );
-    expect(async.toStringDeep(), sync.toStringDeep());
+    expect(async.revision, sync.revision + 1);
+    expect(async.path.map((e) => e.key), sync.path.map((e) => e.key));
+    expect(
+      async.nodes.map((n) => (n.key, n.bounds, n.depth)),
+      sync.nodes.map((n) => (n.key, n.bounds, n.depth)),
+    );
   });
 }

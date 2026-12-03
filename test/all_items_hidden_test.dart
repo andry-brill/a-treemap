@@ -45,9 +45,9 @@ void main() {
         viewport: const TreemapBounds.fromLTWH(0, 0, 400, 200),
         config: layout,
         focus: TreemapFocus.aggregate(
-          key: const TreemapKey.aggregate(
+          key: TreemapKey.aggregate(
             aggregateParent: TreemapKey.source('root'),
-            aggregateSignature: 1,
+            memberKeys: members.map((n) => n.key),
           ),
           members: members,
           path: const [],

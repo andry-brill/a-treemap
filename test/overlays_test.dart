@@ -80,11 +80,11 @@ Widget _testLegendItem(
   child: label,
 );
 
-Widget _testLegendBar(
-  BuildContext context,
-  List<Color> colors,
-  Axis direction,
-) => ColoredBox(key: const ValueKey('custom-legend-bar'), color: colors.first);
+Widget _testLegendBar(BuildContext context, TreemapLegendBarData data) =>
+    ColoredBox(
+      key: const ValueKey('custom-legend-bar'),
+      color: data.colors.first,
+    );
 
 Widget _testLegendPointer(BuildContext context, Color color, double fraction) =>
     Text(

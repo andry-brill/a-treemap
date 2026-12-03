@@ -153,7 +153,7 @@ void main() {
   });
 
   testWidgets(
-    'aggregate replacement hides stale hover without controller writes',
+    'weight updates refresh retained aggregate hover without controller writes',
     (tester) async {
       final controller = TreemapController<String>();
       addTearDown(controller.dispose);
@@ -205,8 +205,8 @@ void main() {
       expect(tiles.visual.presentation.hoveredColor, 3);
       notifications = 0;
       await show(4);
-      expect(tiles.visual.presentation.hoveredColor, isNull);
-      expect(tiles.visual.presentation.hoveredKey, isNull);
+      expect(tiles.visual.presentation.hoveredColor, 5);
+      expect(tiles.visual.presentation.hoveredKey, aggregate.key);
       expect(notifications, 0);
       final replacement = tiles
           .visual
@@ -214,7 +214,7 @@ void main() {
           .displayedSnapshot!
           .visibleNodes
           .singleWhere((node) => node.isAggregate);
-      expect(replacement.key, isNot(aggregate.key));
+      expect(replacement.key, aggregate.key);
       tiles.visual.actions.hover(replacement.key);
       await tester.pumpAndSettle();
       expect(tiles.visual.presentation.hoveredColor, 5);

@@ -7,10 +7,13 @@ import 'model.dart';
 
 typedef TreemapNodeCallback<K> = void Function(TreemapNodeDetails<K> details);
 typedef TreemapHoverCallback<K> = void Function(TreemapNodeDetails<K>? details);
-typedef TreemapSelectionCallback<K> =
-    void Function(Set<TreemapKey<K>> selection, TreemapNodeDetails<K>? changed);
-typedef TreemapCursorResolver<K> =
-    MouseCursor Function(TreemapNodeDetails<K>? details);
+typedef TreemapSelectionCallback<K> = void Function(
+  Set<TreemapKey<K>> selection,
+  TreemapNodeDetails<K>? changed,
+);
+typedef TreemapCursorResolver<K> = MouseCursor Function(
+  TreemapNodeDetails<K>? details,
+);
 
 /// Core pointer, keyboard, navigation, and callback behavior.
 final class TreemapInteractionConfig<K> {
@@ -128,30 +131,44 @@ final class TreemapInteractionConfig<K> {
   );
 }
 
+const _inheritLimit = Object();
+
 /// Configures controlled or uncontrolled node-selection behavior.
 final class TreemapSelectionConfig<K> {
   TreemapSelectionConfig({
     Set<TreemapKey<K>>? selected,
     this.toggleable = true,
-    this.allowMultiple = false,
+    this.maximumSelections = 1,
     this.fallbackToNearestAncestor = false,
-  }) : selected = selected == null ? null : Set.unmodifiable(selected);
+  }) : selected = selected == null ? null : Set.unmodifiable(selected) {
+    if (maximumSelections != null && maximumSelections! < 1) {
+      throw ArgumentError.value(
+        maximumSelections,
+        'maximumSelections',
+        'Must be positive or null.',
+      );
+    }
+  }
 
   /// Non-null means controlled selection ownership.
   final Set<TreemapKey<K>>? selected;
   final bool toggleable;
-  final bool allowMultiple;
+
+  /// Maximum selection count. Null permits unlimited selection.
+  final int? maximumSelections;
   final bool fallbackToNearestAncestor;
 
   TreemapSelectionConfig<K> copyWith({
     Set<TreemapKey<K>>? selected,
     bool? toggleable,
-    bool? allowMultiple,
+    Object? maximumSelections = _inheritLimit,
     bool? fallbackToNearestAncestor,
   }) => TreemapSelectionConfig<K>(
     selected: selected ?? this.selected,
     toggleable: toggleable ?? this.toggleable,
-    allowMultiple: allowMultiple ?? this.allowMultiple,
+    maximumSelections: identical(maximumSelections, _inheritLimit)
+        ? this.maximumSelections
+        : maximumSelections as int?,
     fallbackToNearestAncestor:
         fallbackToNearestAncestor ?? this.fallbackToNearestAncestor,
   );
@@ -161,14 +178,14 @@ final class TreemapSelectionConfig<K> {
       other is TreemapSelectionConfig<K> &&
       setEquals(selected, other.selected) &&
       toggleable == other.toggleable &&
-      allowMultiple == other.allowMultiple &&
+      maximumSelections == other.maximumSelections &&
       fallbackToNearestAncestor == other.fallbackToNearestAncestor;
 
   @override
   int get hashCode => Object.hash(
     selected == null ? null : Object.hashAllUnordered(selected!),
     toggleable,
-    allowMultiple,
+    maximumSelections,
     fallbackToNearestAncestor,
   );
 }

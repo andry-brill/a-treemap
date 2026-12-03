@@ -22,6 +22,7 @@ final class TreemapCanvasLabelPainter<K> extends CustomPainter {
     required this.locale,
     required this.textCache,
     this.parentLabels,
+    this.backgroundColor,
     this.reservation = const TreemapLabelReservation.automatic(),
   });
 
@@ -29,6 +30,7 @@ final class TreemapCanvasLabelPainter<K> extends CustomPainter {
   final Map<TreemapKey<K>, TreemapNodeDetails<K>> details;
   final Map<TreemapKey<K>, TreemapAppearance> appearances;
   final Map<TreemapKey<K>, TreemapLabelStyle> styles;
+  final Color? backgroundColor;
   final TreemapLabelConfig<K> config;
   final TreemapParentLabelConfig? parentLabels;
   final TreemapLabelReservation reservation;
@@ -37,6 +39,14 @@ final class TreemapCanvasLabelPainter<K> extends CustomPainter {
   final Locale? locale;
   final TreemapTextLayoutCache textCache;
   TreemapCanvasLabelLayout<K>? _prepared;
+  final _retained = <TextPainter>{};
+  void dispose() {
+    for (final painter in _retained) {
+      textCache.release(painter);
+    }
+    _retained.clear();
+    _prepared = null;
+  }
 
   /// Resolve formatting, fit and placement once for both labels and content.
   TreemapCanvasLabelLayout<K> prepare() => _prepared ??= _prepare();
@@ -66,6 +76,40 @@ final class TreemapCanvasLabelPainter<K> extends CustomPainter {
       List.unmodifiable(entries),
       Map.unmodifiable(contentBounds),
     );
+  }
+
+  Color? _backgroundFor(
+    TreemapNodeDetails<K> details,
+    TreemapAppearance tileAppearance,
+  ) {
+    final solid = tileAppearance.color;
+    if (solid != null &&
+        solid.a == 1 &&
+        tileAppearance.gradient == null &&
+        tileAppearance.opacity == 1 &&
+        details.geometry.opacity == 1) {
+      return solid;
+    }
+    final colors = <Color>[];
+    TreemapNodeDetails<K>? current = details;
+    while (current != null) {
+      final appearance = appearances[current.key]!;
+      if (appearance.gradient != null) return null;
+      final base = appearance.color;
+      if (base != null) {
+        final color = base.withValues(
+          alpha: base.a * appearance.opacity * current.geometry.opacity,
+        );
+        colors.add(color);
+        if (color.a == 1) break;
+      }
+      current = this.details[current.geometry.parentKey];
+    }
+    var result = backgroundColor ?? const Color(0x00000000);
+    for (final color in colors.reversed) {
+      result = Color.alphaBlend(color, result);
+    }
+    return result.a == 1 ? result : null;
   }
 
   void _prepareLabel(
@@ -104,6 +148,7 @@ final class TreemapCanvasLabelPainter<K> extends CustomPainter {
       tileAppearance,
       locale,
       styles: styles[nodeDetails.key]!,
+      compositedColor: _backgroundFor(nodeDetails, tileAppearance),
     );
     if (lines.isEmpty) return;
     final spacing = effectiveConfig.spacing;
@@ -130,6 +175,7 @@ final class TreemapCanvasLabelPainter<K> extends CustomPainter {
             ? config.ellipsis
             : null,
       );
+      if (_retained.add(painter)) textCache.retain(painter);
       painters.add(painter);
       totalHeight += painter.height;
     }

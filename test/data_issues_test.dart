@@ -310,9 +310,9 @@ void main() {
         TreemapCommandStatus.missingKey,
       );
       controller.selectEntry(
-        const TreemapKey.aggregate(
+        TreemapKey.aggregate(
           aggregateParent: TreemapKey.source('root'),
-          aggregateSignature: 1,
+          memberKeys: ['a', 'b'],
         ),
       );
       expect(controller.selectedEntries, isEmpty);

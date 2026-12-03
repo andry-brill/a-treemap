@@ -136,9 +136,35 @@ class TreemapLegendView<K> extends StatelessWidget {
     TreemapColorScale scale,
     Object? hoveredColor,
   ) {
-    final colors = config.segmented
-        ? scale.legendEntries.map((entry) => entry.color).toList()
-        : treemapSampleScale(scale, count: config.sampleCount);
+    final entries = scale.legendEntries;
+    final colors = <Color>[], stops = <double>[];
+    void band(double start, double end, Color color) {
+      colors.addAll([color, color]);
+      stops.addAll([start, end]);
+    }
+
+    if (config.segmented &&
+        scale is TreemapNumericRangeColorScale &&
+        scale.maximum != scale.minimum) {
+      var start = 0.0;
+      for (final range in scale.ranges) {
+        final low = treemapColorFraction(scale, range.minimum);
+        final high = treemapColorFraction(scale, range.maximum);
+        if (start < low) band(start, low, scale.fallback);
+        band(low, high, range.color);
+        start = high;
+      }
+    } else if (config.segmented) {
+      for (final e in entries.indexed) {
+        band(e.$1 / entries.length, (e.$1 + 1) / entries.length, e.$2.color);
+      }
+    } else {
+      colors.addAll(treemapSampleScale(scale, count: config.sampleCount));
+      if (colors.length == 1) colors.add(colors.single);
+      for (var i = 0; i < colors.length; i++) {
+        stops.add(i / (colors.length - 1));
+      }
+    }
     final barSize = config.direction == Axis.horizontal
         ? config.horizontalBarSize
         : config.verticalBarSize;
@@ -147,10 +173,27 @@ class TreemapLegendView<K> extends StatelessWidget {
           ? SizedBox.fromSize(size: barSize)
           : const SizedBox.shrink();
     }
-    if (colors.length == 1) colors.add(colors.single);
-    final bar = config.barBuilder(context, colors, config.direction);
+    final bar = config.barBuilder(
+      context,
+      TreemapLegendBarData(
+        colors: colors,
+        stops: stops,
+        direction: config.direction,
+        textDirection: Directionality.of(context),
+      ),
+    );
     Widget withPointer(Object? value) {
-      final fraction = treemapColorFraction(scale, value);
+      var fraction = treemapColorFraction(scale, value);
+      if (config.segmented &&
+          scale.minimum == null &&
+          entries.isNotEmpty &&
+          value != null) {
+        final index = entries.indexWhere((e) => e.value == value);
+        final byColor = index >= 0
+            ? index
+            : entries.indexWhere((e) => e.color == scale.colorFor(value));
+        if (byColor >= 0) fraction = (byColor + .5) / entries.length;
+      }
       final pointer =
           value == null ||
               (scale.isContinuous && (value is! num || !value.isFinite))
@@ -162,8 +205,8 @@ class TreemapLegendView<K> extends StatelessWidget {
           Positioned.fill(child: bar),
           if (pointer != null)
             config.direction == Axis.horizontal
-                ? Positioned(
-                    left: fraction * barSize.width - config.pointerExtent / 2,
+                ? PositionedDirectional(
+                    start: fraction * barSize.width - config.pointerExtent / 2,
                     top: -config.horizontalPointerOffset,
                     child: pointer,
                   )

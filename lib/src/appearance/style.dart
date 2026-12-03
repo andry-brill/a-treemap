@@ -113,9 +113,14 @@ final class TreemapStyle {
   );
 }
 
-typedef TreemapNodeStyleResolver<K> =
-    TreemapAppearance? Function(
-      BuildContext context,
-      TreemapNodeDetails<K> details,
-      Set<TreemapVisualState> states,
-    );
+typedef TreemapNodeStyleResolver<K> = TreemapAppearance? Function(
+  BuildContext context,
+  TreemapNodeDetails<K> details,
+  Set<TreemapVisualState> states,
+);
+
+/// Node-local styling. The result depends only on the supplied details and states.
+typedef TreemapLocalNodeStyleResolver<K> = TreemapAppearance? Function(
+  TreemapNodeDetails<K> details,
+  Set<TreemapVisualState> states,
+);

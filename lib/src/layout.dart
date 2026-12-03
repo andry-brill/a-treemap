@@ -364,12 +364,16 @@ final class TreemapStrategyInput<K> {
     required this.bounds,
     required this.childDepth,
     this.previous,
+    this.direction = TreemapLayoutDirection.topLeft,
+    this.parentKey,
   }) : items = List.unmodifiable(items);
 
   final List<TreemapLayoutItem<K>> items;
   final TreemapBounds bounds;
   final int childDepth;
   final TreemapGeometrySnapshot<K>? previous;
+  final TreemapLayoutDirection direction;
+  final TreemapKey<K>? parentKey;
 }
 
 /// Converts validated hierarchical data into an immutable geometry snapshot.
@@ -390,7 +394,10 @@ final class TreemapLayoutEngine<K> {
     previous: previous,
   ).execute(this);
 
-  TreemapGeometrySnapshot<K> _layout(TreemapLayoutRequest<K> request) {
+  TreemapGeometrySnapshot<K> _layout(
+    TreemapLayoutRequest<K> request,
+    int revision,
+  ) {
     final TreemapLayoutRequest<K>(
       :tree,
       :viewport,
@@ -539,24 +546,27 @@ final class TreemapLayoutEngine<K> {
     }
 
     // Normalize reporting order independently of geometry sorting.
-    final sourceOrder = {
-      for (final entry in tree.nodes.keys.indexed) entry.$2: entry.$1,
-    };
-    hidden.sort(
-      (a, b) => sourceOrder[a.node.key]!.compareTo(sourceOrder[b.node.key]!),
-    );
+    if (hidden.length > 1) {
+      final sourceOrder = {
+        for (final entry in tree.nodes.keys.indexed) entry.$2: entry.$1,
+      };
+      hidden.sort(
+        (a, b) => sourceOrder[a.node.key]!.compareTo(sourceOrder[b.node.key]!),
+      );
+    }
     final snapshot = TreemapGeometrySnapshot<K>(
       viewport: viewport,
       nodes: nodes,
       hiddenItems: hidden,
       path: resolvedFocus.path,
       focusKey: resolvedFocus.key,
-      revision: ++_revision,
+      hasLogicalOrder: true,
+      revision: revision,
     );
-    final issues = TreemapGeometryDiagnostics.validate(snapshot);
-    if (issues.isNotEmpty) {
+    final issue = TreemapGeometryDiagnostics.firstIssue(snapshot);
+    if (issue != null) {
       throw TreemapLayoutException(
-        'Generated invalid geometry: ${issues.first.message}',
+        'Generated invalid geometry: ${issue.message}',
       );
     }
     return snapshot;
@@ -656,6 +666,8 @@ final class TreemapLayoutEngine<K> {
       final ordered = (strategy as TreemapLayoutOrdering<K>).orderItems(
         TreemapStrategyInput<K>(
           items: sources,
+          direction: rule.direction,
+          parentKey: TreemapKey.source(parent.key),
           bounds: bounds,
           childDepth: depth,
           previous: previous,
@@ -671,7 +683,8 @@ final class TreemapLayoutEngine<K> {
       }
       sources = List.of(ordered);
     }
-    final cache = <String, TreemapNodePreview<K>>{};
+    var previewCount = 0;
+    (String, TreemapNodePreview<K>)? initial, latest;
     TreemapNodePreview<K> preview(
       Map<TreemapKey<K>, TreemapNodeDisposition> decisions,
     ) {
@@ -684,110 +697,114 @@ final class TreemapLayoutEngine<K> {
       final signature = sources
           .map((item) => decisions[item.key]!.index)
           .join();
-      return cache.putIfAbsent(signature, () {
-        final grouped = sources
-            .where(
-              (item) => decisions[item.key] == TreemapNodeDisposition.aggregate,
-            )
-            .toList();
-        if (grouped.length == 1) {
-          throw const TreemapLayoutException(
-            'An aggregate requires at least two source siblings.',
-          );
-        }
-        final items = sources
-            .where((item) => decisions[item.key] == TreemapNodeDisposition.show)
-            .toList();
-        final aggregates = <TreemapKey<K>, List<TreemapNode<K>>>{};
-        if (grouped.isNotEmpty) {
-          // Membership identity is independent of placement order.
-          grouped.sort((a, b) => a.sourceIndex.compareTo(b.sourceIndex));
-          final members = grouped.map((item) => item.node!).toList();
-          final key = TreemapKey<K>.aggregate(
-            aggregateParent: parentGeometryKey ?? TreemapKey.source(parent.key),
-            aggregateSignature: Object.hashAll(
-              members.map((node) => Object.hash(node.key, totals[node.key])),
-            ),
-          );
-          items.add(
-            TreemapLayoutItem<K>(
-              key: key,
-              weight: grouped.fold<double>(0, (sum, item) => sum + item.weight),
-              sourceIndex: grouped.first.sourceIndex,
-            ),
-          );
-          aggregates[key] = members;
-        }
-        final raw = bounds.isEmpty
-            ? {
-                for (final item in items)
-                  item.key: TreemapBounds.fromLTWH(
-                    bounds.left,
-                    bounds.top,
-                    0,
-                    0,
-                  ),
-              }
-            : _layoutItems(items, bounds, depth, rule, previous);
-        if (raw.length != items.length ||
-            items.any((item) => !raw.containsKey(item.key))) {
-          throw const TreemapLayoutException(
-            'A layout strategy must return exactly the candidate keys.',
-          );
-        }
-        // Validate before clamping so invalid custom geometry is not concealed.
-        List<TreemapGeometryNode<K>> geometry(
-          Map<TreemapKey<K>, TreemapBounds> rectangles,
-        ) => [
-          for (final item in items)
-            TreemapGeometryNode<K>(
-              key: item.key,
-              node: item.node,
-              bounds: rectangles[item.key]!,
-              weight: item.weight,
-              depth: depth,
-              kind: item.node == null
-                  ? TreemapGeometryKind.aggregate
-                  : TreemapGeometryKind.source,
-              label: item.node?.label,
-              parentKey: null,
-              opacity: rectangles[item.key]!.isEmpty ? 0 : 1,
-              aggregateMembers: aggregates[item.key] ?? const [],
-            ),
-        ];
-        if (rule.strategy is! _BuiltinLayout<K>) {
-          final issues = TreemapGeometryDiagnostics.validate(
-            TreemapGeometrySnapshot<K>(
-              viewport: bounds,
-              nodes: geometry(raw),
-              path: const [],
-              focusKey: null,
-            ),
-          );
-          if (issues.isNotEmpty) {
-            throw TreemapLayoutException(
-              'Generated invalid preview geometry: ${issues.first.message}',
-            );
-          }
-        }
-        final adjusted = {
-          for (final entry in raw.entries)
-            entry.key: _applySpacing(
-              entry.value,
-              bounds,
-              config.innerSpacing,
-            ).clampTo(bounds),
-        };
-        final hidden = sources
-            .where((item) => decisions[item.key] == TreemapNodeDisposition.hide)
-            .map((item) => item.node!)
-            .toList();
-        return TreemapNodePreview<K>._(
-          geometry(adjusted),
-          !(isAggregateFocus && grouped.length == sources.length),
-          _PartitionResult(items, adjusted, aggregates, hidden),
+      if (initial?.$1 == signature) return initial!.$2;
+      if (latest?.$1 == signature) return latest!.$2;
+      previewCount++;
+      final grouped = sources
+          .where(
+            (item) => decisions[item.key] == TreemapNodeDisposition.aggregate,
+          )
+          .toList();
+      if (grouped.length == 1) {
+        throw const TreemapLayoutException(
+          'An aggregate requires at least two source siblings.',
         );
-      });
+      }
+      final items = sources
+          .where((item) => decisions[item.key] == TreemapNodeDisposition.show)
+          .toList();
+      final aggregates = <TreemapKey<K>, List<TreemapNode<K>>>{};
+      if (grouped.isNotEmpty) {
+        // Membership identity is independent of placement order.
+        grouped.sort((a, b) => a.sourceIndex.compareTo(b.sourceIndex));
+        final members = grouped.map((item) => item.node!).toList();
+        final key = TreemapKey<K>.aggregate(
+          aggregateParent: TreemapKey.source(parent.key),
+          memberKeys: members.map((node) => node.key),
+        );
+        items.add(
+          TreemapLayoutItem<K>(
+            key: key,
+            weight: grouped.fold<double>(0, (sum, item) => sum + item.weight),
+            sourceIndex: grouped.first.sourceIndex,
+          ),
+        );
+        aggregates[key] = members;
+      }
+      final raw = bounds.isEmpty
+          ? {
+              for (final item in items)
+                item.key: TreemapBounds.fromLTWH(bounds.left, bounds.top, 0, 0),
+            }
+          : _layoutItems(
+              items,
+              bounds,
+              depth,
+              rule,
+              previous,
+              TreemapKey.source(parent.key),
+            );
+      if (raw.length != items.length ||
+          items.any((item) => !raw.containsKey(item.key))) {
+        throw const TreemapLayoutException(
+          'A layout strategy must return exactly the candidate keys.',
+        );
+      }
+      // Validate before clamping so invalid custom geometry is not concealed.
+      List<TreemapGeometryNode<K>> geometry(
+        Map<TreemapKey<K>, TreemapBounds> rectangles,
+      ) => [
+        for (final item in items)
+          TreemapGeometryNode<K>(
+            key: item.key,
+            node: item.node,
+            bounds: rectangles[item.key]!,
+            weight: item.weight,
+            depth: depth,
+            kind: item.node == null
+                ? TreemapGeometryKind.aggregate
+                : TreemapGeometryKind.source,
+            label: item.node?.label,
+            parentKey: null,
+            opacity: rectangles[item.key]!.isEmpty ? 0 : 1,
+            aggregateMembers: aggregates[item.key] ?? const [],
+          ),
+      ];
+      if (rule.strategy is! _BuiltinLayout<K>) {
+        final issue = TreemapGeometryDiagnostics.firstIssue(
+          TreemapGeometrySnapshot<K>(
+            viewport: bounds,
+            nodes: geometry(raw),
+            path: const [],
+            focusKey: null,
+          ),
+        );
+        if (issue != null) {
+          throw TreemapLayoutException(
+            'Generated invalid preview geometry: ${issue.message}',
+          );
+        }
+      }
+      final adjusted = {
+        for (final entry in raw.entries)
+          entry.key: _applySpacing(
+            entry.value,
+            bounds,
+            config.innerSpacing,
+          ).clampTo(bounds),
+      };
+      final hidden = sources
+          .where((item) => decisions[item.key] == TreemapNodeDisposition.hide)
+          .map((item) => item.node!)
+          .toList();
+      final result = TreemapNodePreview<K>._(
+        geometry(adjusted),
+        !(isAggregateFocus && grouped.length == sources.length),
+        _PartitionResult(items, adjusted, aggregates, hidden),
+      );
+      latest = (signature, result);
+      initial ??= latest;
+      return result;
     }
 
     if (config.nodeStrategy is _ShowAllNodes<K> &&
@@ -803,8 +820,16 @@ final class TreemapLayoutEngine<K> {
       minimumWidth: config.minimumWidth,
       minimumHeight: config.minimumHeight,
       minimumArea: config.minimumArea,
+      splitVertically: switch (strategy) {
+        _SliceLayout<K>() => true,
+        _DiceLayout<K>() => false,
+        _AlternatingLayout<K>() =>
+          depth.isEven == (strategy.axis == TreemapAxis.horizontal),
+        _ => null,
+      },
       proportional: rule.strategy is TreemapProportionalLayoutStrategy<K>,
       preview: preview,
+      countPreviews: () => previewCount,
     );
     final result = preview(config.nodeStrategy.resolve(context));
     if (!result.makesNavigationProgress) {
@@ -846,6 +871,7 @@ final class TreemapLayoutEngine<K> {
     int depth,
     TreemapResolvedLayoutRule<K> rule,
     TreemapGeometrySnapshot<K>? previous,
+    TreemapKey<K> parentKey,
   ) {
     if (items.isEmpty) return const {};
     final output = rule.strategy.layout(
@@ -854,6 +880,8 @@ final class TreemapLayoutEngine<K> {
         bounds: bounds,
         childDepth: depth,
         previous: previous,
+        parentKey: parentKey,
+        direction: rule.direction,
       ),
     );
     return {

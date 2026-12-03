@@ -1,11 +1,59 @@
-import 'dart:collection';
-
 import 'package:flutter/widgets.dart';
 
 /// Reuses bounded text layouts across canvas-label paint passes.
 final class TreemapTextLayoutCache {
-  final LinkedHashMap<_TextCacheKey, TextPainter> _entries = LinkedHashMap();
-  static const _maximumEntries = 256;
+  final _entries = <_TextCacheKey, TextPainter>{};
+  final _keys = <TextPainter, _TextCacheKey>{};
+  final _idle = <_TextCacheKey, TextPainter>{};
+  final _leases = <TextPainter, int>{};
+  static const _maximumIdleEntries = 256;
+
+  /// Keep an active paragraph indexed while any prepared frame can paint it.
+  void retain(TextPainter painter) {
+    final count = _leases[painter] ?? 0;
+    if (count == 0) _idle.remove(_keys[painter]);
+    _leases[painter] = count + 1;
+  }
+
+  void release(TextPainter painter) {
+    final count = _leases[painter];
+    if (count == null) return;
+    if (count > 1) {
+      _leases[painter] = count - 1;
+      return;
+    }
+    _leases.remove(painter);
+    final key = _keys[painter];
+    if (key == null) {
+      // Fonts changed, or this cache was disposed while the frame was active.
+      painter.dispose();
+    } else {
+      _rememberIdle(key, painter);
+    }
+  }
+
+  void _rememberIdle(_TextCacheKey key, TextPainter painter) {
+    _idle[key] = painter;
+    if (_idle.length <= _maximumIdleEntries) return;
+    final oldest = _idle.keys.first;
+    final evicted = _idle.remove(oldest)!;
+    _entries.remove(oldest);
+    _keys.remove(evicted);
+    evicted.dispose();
+  }
+
+  /// Invalidate font-dependent measurements. Active frames can finish painting.
+  void clear() {
+    for (final painter in _idle.values) {
+      painter.dispose();
+    }
+    _entries.clear();
+    _keys.clear();
+    _idle.clear();
+  }
+
+  /// Release cached native paragraphs when the owner is unmounted.
+  void dispose() => clear();
 
   TextPainter layout({
     required String text,
@@ -20,16 +68,19 @@ final class TreemapTextLayoutCache {
     final key = _TextCacheKey(
       text,
       style,
-      (maxWidth / 4).round(),
+      maxWidth,
       maxLines,
       direction,
       scaler,
       locale,
       ellipsis,
     );
-    final cached = _entries.remove(key);
+    final cached = _entries[key];
     if (cached != null) {
-      _entries[key] = cached;
+      if (!_leases.containsKey(cached)) {
+        _idle.remove(key);
+        _idle[key] = cached;
+      }
       return cached;
     }
     final painter = TextPainter(
@@ -41,7 +92,8 @@ final class TreemapTextLayoutCache {
       ellipsis: ellipsis,
     )..layout(maxWidth: maxWidth);
     _entries[key] = painter;
-    if (_entries.length > _maximumEntries) _entries.remove(_entries.keys.first);
+    _keys[painter] = key;
+    _rememberIdle(key, painter);
     return painter;
   }
 }
@@ -49,10 +101,10 @@ final class TreemapTextLayoutCache {
 /// Identifies cached text by content, style, constraints, direction, and
 /// locale.
 final class _TextCacheKey {
-  const _TextCacheKey(
+  _TextCacheKey(
     this.text,
     this.style,
-    this.widthBucket,
+    this.width,
     this.maxLines,
     this.direction,
     this.scaler,
@@ -62,7 +114,7 @@ final class _TextCacheKey {
 
   final String text;
   final TextStyle style;
-  final int widthBucket;
+  final double width;
   final int maxLines;
   final TextDirection direction;
   final TextScaler scaler;
@@ -74,7 +126,7 @@ final class _TextCacheKey {
       other is _TextCacheKey &&
       text == other.text &&
       style == other.style &&
-      widthBucket == other.widthBucket &&
+      width == other.width &&
       maxLines == other.maxLines &&
       direction == other.direction &&
       scaler == other.scaler &&
@@ -82,10 +134,10 @@ final class _TextCacheKey {
       ellipsis == other.ellipsis;
 
   @override
-  int get hashCode => Object.hash(
+  late final int hashCode = Object.hash(
     text,
     style,
-    widthBucket,
+    width,
     maxLines,
     direction,
     scaler,

@@ -188,7 +188,9 @@ void main() {
         final second =
             painter.appearances[TreemapKey.source('screenshot-$group-item-1')]!;
         expect(first.opacity, 1);
-        expect(second.opacity, lessThan(first.opacity));
+        expect(second.opacity, 1);
+        expect(first.color!.a, 1);
+        expect(second.color!.a, lessThan(first.color!.a));
       }
       expect(find.text('100%'), findsNWidgets(2));
       expect(find.text('20%'), findsNWidgets(2));

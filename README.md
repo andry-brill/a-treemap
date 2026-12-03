@@ -10,7 +10,7 @@ The package includes eight layout algorithms, branch-specific layout rules, resp
 
 > You might also like my other packages: [any_borders](https://pub.dev/packages/any_borders), [any_compact_format](https://pub.dev/packages/any_compact_format), [any_sparklines](https://pub.dev/packages/any_sparklines), and [any_timeago](https://pub.dev/packages/any_timeago).
 
-For breaking API changes, see [Migrating to 7.0.0](CHANGELOG.md#migrating-to-700).
+For the upgrade from 5.0.0, see [Migrating to 6.0.0](CHANGELOG.md#migrating-to-600).
 
 To measure layout and profile rendering in Chrome, follow the [benchmark instructions](benchmark/performance.md).
 
